@@ -4,7 +4,8 @@ import io
 import json
 from collections.abc import Iterable, Iterator
 
-from .ports import LabelRepository, NetworkRepository, PostRepository
+from ..domain.model import StepPlan
+from .ports import JobRepository, LabelRepository, NetworkRepository, PostRepository
 
 POST_COLUMNS = ("id", "url", "date", "username", "type", "text", "likes", "retweets", "replies", "views",
                 "starred", "note", "queries", "collections", "first_collected_at")
@@ -33,8 +34,8 @@ def to_csv(columns: tuple, rows: Iterable[dict]) -> Iterator[str]:
 
 
 class Archive:
-    def __init__(self, posts: PostRepository, network: NetworkRepository, labels: LabelRepository | None = None):
-        self.posts, self.network, self.labels = posts, network, labels
+    def __init__(self, posts: PostRepository, network: NetworkRepository, labels: LabelRepository, jobs: JobRepository):
+        self.posts, self.network, self.labels, self.jobs = posts, network, labels, jobs
 
     # out
 
@@ -77,31 +78,44 @@ class Archive:
     # in
 
     def load(self, lines: Iterable[bytes | str], name: str, collection: str = "") -> dict:
-        """JSONL from this app, from twscrape, or from the scripts this app replaces. All or nothing."""
+        """JSONL from this app, from twscrape, or from the scripts this app replaces. All or nothing.
+
+        The file becomes a finished collection, with one step for each search that had found its posts.
+        A file exported from several folders becomes one collection in each.
+        """
         out = {"read": 0, "posts": 0, "new_posts": 0, "follows": 0, "skipped": 0}
+        steps: dict[str, dict[tuple[str, str], list[int]]] = {}
         with self.posts.transaction():
             for line in lines:
                 if not line.strip():
                     continue
                 out["read"] += 1
                 try:
-                    kind, new = self._load_one(json.loads(line), name, collection)
+                    kind, new, found_by = self._load_one(json.loads(line), name, collection)
                 except (ValueError, KeyError, TypeError, AttributeError):
                     out["skipped"] += 1
                     continue
                 out[kind] += 1
                 if kind == "posts":
                     out["new_posts"] += new
+                for i, (folder, *search) in enumerate(found_by):
+                    tally = steps.setdefault(folder, {}).setdefault(tuple(search), [0, 0])
+                    tally[0] += 1
+                    tally[1] += new if i == 0 else 0
+            for folder, searches in steps.items():
+                self.jobs.record(name, folder, [(StepPlan(kind, target, f"@{target}" if kind == "following" else target, meta={"imported": True}), *tally)
+                                                    for (kind, target), tally in searches.items()])
         return out
 
-    def _load_one(self, d: dict, name: str, collection: str) -> tuple[str, int]:
+    def _load_one(self, d: dict, name: str, collection: str) -> tuple[str, int, list[tuple[str, str, str]]]:
+        """(what it was, whether it is new, the folder and search of each time it was found)"""
         at = d.pop("collected_at", None) or d.pop("coletado_em", None)
         if source := d.get("seguido_por") or d.get("followed_by"):
-            self.network.save_follows(str(source), [{
+            new = self.network.save_follows(str(source), [{
                 "id": int(d["id"]), "username": str(d["username"]), "name": d.get("displayname") or d.get("name"),
                 "bio": d.get("bio"), "updated_at": at,
                 **{k: d.get(k) for k in ("followers", "following", "tweets", "created", "protected", "location")}}])
-            return "follows", 0
+            return "follows", new, [(collection, "following", str(source))]
 
         if not (isinstance(d["id"], int) and isinstance(d["user"]["username"], str) and isinstance(d["rawContent"], str) and d["date"]):
             raise ValueError("not a post")
@@ -115,4 +129,4 @@ class Archive:
             new += self.posts.save([d], s["query"], s["origin"], collection or s.get("collection") or "", s.get("collected_at") or at)
         if starred or note:
             self.posts.mark(d["id"], bool(starred) or None, note or None)
-        return "posts", new
+        return "posts", int(new > 0), list(dict.fromkeys((collection or s.get("collection") or "", s["origin"], str(s["query"])) for s in sources))

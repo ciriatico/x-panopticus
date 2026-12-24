@@ -56,16 +56,17 @@ def test_import_from_the_old_scripts_search_and_export(client):
 
 def test_jsonl_round_trip_keeps_marks_and_origins(client, tmp_path):
     from x_panopticus.infrastructure.sqlite.database import Database
-    from x_panopticus.infrastructure.sqlite.repositories import SqliteNetwork, SqlitePosts
+    from x_panopticus.infrastructure.sqlite.repositories import SqliteJobs, SqliteNetwork, SqlitePosts
     from x_panopticus.application.archive import Archive
     load(client, make_post(11, query="q1"), name="a", collection="c1")
     client.patch("/api/posts/11", json={"starred": True, "note": "n"})
     exported = client.get("/api/export/posts.jsonl").content
     other = Database(tmp_path / "other.db")
     posts = SqlitePosts(other)
-    Archive(posts, SqliteNetwork(other)).load(exported.splitlines(), "x")
+    Archive(posts, SqliteNetwork(other), None, SqliteJobs(other)).load(exported.splitlines(), "x")
     row = posts.page({}, "newest", 1, 0)["items"][0]
     assert (row["starred"], row["note"], row["sources"][0]["query"], row["sources"][0]["collection"]) == (1, "n", "q1", "c1")
+    assert [(x["name"], x["collection"], x["found"]) for x in SqliteJobs(other).summaries()] == [("x", "c1", 1)]
     other.close()
 
 

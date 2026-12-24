@@ -1,6 +1,17 @@
 const TEXT = {
   // navigation
-  nav_new: ['New collection', 'Nova coleta'], nav_jobs: ['Progress', 'Andamento'], nav_read: ['Read', 'Ler'],
+  nav_new: ['New collection', 'Nova coleta'], nav_jobs: ['Progress', 'Andamento'], nav_files: ['Files', 'Arquivos'], nav_read: ['Read', 'Ler'],
+  folders: ['Folders', 'Pastas'], folder_new: ['New folder', 'Nova pasta'], folder_ask: ['Name of the folder', 'Nome da pasta'], job_ask: ['Name of the collection', 'Nome da coleta'], no_folder: ['No folder', 'Sem pasta'], in_folder: ['Folder: {0}', 'Pasta: {0}'],
+  files_all: ['All files', 'Todos os arquivos'], files_intro: ['Every collection, including imported files. Put them in folders to read, label and export them together.', 'Todas as coletas, inclusive arquivos importados. Junte em pastas para ler, rotular e exportar de uma vez.'],
+  files_pick: ['Tick collections to move them, read them or label a sample.', 'Marque coletas para mover, ler ou rotular uma amostra.'], pick_all: ['Tick all', 'Marcar todas'], picked_1: ['1 collection chosen', '1 coleta escolhida'], picked_n: ['{0} collections chosen', '{0} coletas escolhidas'],
+  n_job: ['{0} collection', '{0} coleta'], n_jobs: ['{0} collections', '{0} coletas'], job_word: ['Collection', 'Coleta'], any_job: ['Any collection', 'Qualquer coleta'], move_to: ['Move to…', 'Mover para…'], moved: ['Moved to {0}', 'Movido para {0}'], rename: ['Rename', 'Renomear'], dissolve: ['Undo folder', 'Desfazer pasta'],
+  sure_folder: ['Undo the folder “{0}”? Nothing is deleted: its collections and posts are left without a folder.', 'Desfazer a pasta “{0}”? Nada é apagado: as coletas e os posts ficam sem pasta.'], sure_join: ['“{0}” already exists. Put the two folders together?', 'Já existe “{0}”. Juntar as duas pastas?'],
+  folder_empty: ['Nothing in this folder yet. Tick collections in All files and move them here.', 'Nada nesta pasta ainda. Marque coletas em Todos os arquivos e mova para cá.'], files_loose: ['{0} posts here belong to no collection on this list, because its record was deleted.', '{0} posts daqui não são de nenhuma coleta desta lista, porque o registro dela foi apagado.'],
+  stored: ['Where it is stored', 'Onde fica guardado'], stored_file: ['Everything is in one file, a SQLite database:', 'Tudo fica em um só arquivo, um banco SQLite:'], stored_inside: ['inside the X Panopticus folder.', 'dentro da pasta do X Panopticus.'], stored_size: ['on the disk', 'no disco'], stored_posts: ['posts', 'posts'], stored_lists: ['follow lists', 'listas de seguidos'],
+  stored_folders: ['These folders exist only here in the app. On the disk there is not one for each. To have separate files, open a folder and export it.', 'Estas pastas existem só aqui no app. No disco não há uma para cada. Para ter arquivos separados, abra uma pasta e exporte.'],
+  stored_backup: ['To make a backup, stop the app and copy the data folder.', 'Para fazer uma cópia de segurança, pare o app e copie a pasta data.'], stored_apart: ['Accounts and API keys are kept somewhere else, so they do not go along with the data.', 'Contas e chaves de API ficam em outro lugar, então não vão junto com os dados.'],
+  from_where: ['Which collections', 'De quais coletas'], from_all: ['None ticked: the sample comes from everything collected.', 'Nenhuma marcada: a amostra sai de tudo o que foi coletado.'], import_job: ['Each file becomes a finished collection, listed in Files and Progress.', 'Cada arquivo vira uma coleta concluída, na lista de Arquivos e Andamento.'],
+  k_import: ['Imported file', 'Arquivo importado'], e_folder_exists: ['There is already a folder called {0}.', 'Já existe uma pasta chamada {0}.'],
   nav_network: ['Follow lists', 'Listas de seguidos'], nav_accounts: ['Accounts', 'Contas'], nav_settings: ['Settings', 'Ajustes'], nav_help: ['Help', 'Dúvidas'],
   menu: ['Main', 'Principal'], menu_extra: ['Account and settings', 'Conta e ajustes'], used_today: ['{0} today', '{0} hoje'], theme: ['Theme', 'Tema'], theme_system: ['Same as the system', 'Igual ao do sistema'], theme_light: ['Light', 'Claro'], theme_dark: ['Dark', 'Escuro'], set_looks: ['Appearance', 'Aparência'], set_pace: ['Pace', 'Ritmo'], 
   today: ['Requests today: {0}', 'Requisições hoje: {0}'], today_cap: ['Requests today: {0} of {1}', 'Requisições hoje: {0} de {1}'],
@@ -377,7 +388,7 @@ const HELP = {
       'In Gephi, open the GEXF file. Positions, colours and groups come along, and you can redo any of them there.',
       'Whoever is quoted or mentioned may be under attack. A tie means contact, not agreement.']],
     ['Where your data is', [
-      'Everything is in the data folder of the project, in a single file. Accounts are stored apart from it, so you can share the data without sharing them.',
+      'Everything is in the data folder of the project, in a single file. Files, in the menu, shows its size and lets you organize collections in folders. Accounts are stored apart from it, so you can share the data without sharing them.',
       'Export to CSV for spreadsheets or JSONL for scripts. In Excel, import the id column as text, because Excel rounds long numbers.',
       'The posts are by real people. Think about consent and exposure before publishing, and delete what you do not need.']],
   ],
@@ -414,7 +425,7 @@ const HELP = {
       'No Gephi, abra o arquivo GEXF. Posições, cores e grupos vão junto, e dá para refazer tudo lá.',
       'Quem é citado ou mencionado pode estar sendo atacado. Uma ligação quer dizer contato, não concordância.']],
     ['Onde ficam seus dados', [
-      'Tudo fica na pasta data do projeto, em um só arquivo. As contas ficam separadas, então dá para compartilhar os dados sem compartilhar as contas.',
+      'Tudo fica na pasta data do projeto, em um só arquivo. Arquivos, no menu, mostra o tamanho dele e deixa organizar as coletas em pastas. As contas ficam separadas, então dá para compartilhar os dados sem compartilhar as contas.',
       'Exporte em CSV para planilhas ou em JSONL para scripts. No Excel, importe a coluna id como texto, porque ele arredonda números longos.',
       'Os posts são de pessoas reais. Pense em consentimento e exposição antes de publicar, e apague o que não precisar.']],
   ],

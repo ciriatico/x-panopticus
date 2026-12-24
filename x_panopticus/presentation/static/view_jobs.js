@@ -9,7 +9,7 @@ const why = job => job.status === 'paused' ? h('p', { class: job.reason === 'use
 
 const tickMark = () => h('svg', { class: 'tick', viewBox: '0 0 16 16', 'aria-hidden': 'true' }, h('rect', { width: 16, height: 16 }), h('path', { d: 'M3.5 8.5l3 3 6-7' }));
 const finished = job => job.finished_at ? t('done_on', moment(job.finished_at).split(',')[0]) : t('s_done');
-const tag = job => job.status === 'done' ? h('span', { class: 'tag done' }, tickMark(), finished(job)) : h('span', { class: `tag ${halted(job) ? 'halted' : job.status}` }, t('s_' + job.status));
+export const tag = job => job.status === 'done' ? h('span', { class: 'tag done' }, tickMark(), finished(job)) : h('span', { class: `tag ${halted(job) ? 'halted' : job.status}` }, t('s_' + job.status));
 const stuck = (job, state) => job.status === 'queued' && !state.accounts.some(x => x.in_use && x.status !== 'down') ? h('a', { class: 'warn small', href: '#/accounts' }, t('needs_account')) : null;
 
 function countdown(until) {
@@ -25,8 +25,8 @@ function actions(job, app, after) {
   const act = path => e => app.attempt(async () => { await api(`/jobs/${job.id}${path}`, 'POST'); await after(); }, e.target);
   return h('div', { class: 'row' },
     job.status !== 'running' && h('button', { class: 'link', onclick: e => confirm(t('sure_job')) && app.attempt(async () => { await api(`/jobs/${job.id}`, 'DELETE'); location.hash === '#/jobs' ? await after() : app.go('#/jobs'); }, e.target) }, t('remove')),
-    h('button', { onclick: () => { useTemplate(job); app.go('#/new'); } }, t('again')),
-    (job.requests > 0 || job.found > 0) && h('a', { class: `button ${job.status === 'done' ? 'main' : ''}`, href: job.kind === 'following' ? '#/network' : `#/read?job=${job.id}` }, t(job.kind === 'following' ? 'nav_network' : 'read_posts')),
+    job.kind !== 'import' && h('button', { onclick: () => { useTemplate(job); app.go('#/new'); } }, t('again')),
+    (job.requests > 0 || job.found > 0) && h('a', { class: `button ${job.status === 'done' ? 'main' : ''}`, href: job.has_posts ? `#/read?job=${job.id}` : '#/network' }, t(job.has_posts ? 'read_posts' : 'nav_network')),
     ['draft', 'paused'].includes(job.status) && h('button', { class: 'main', onclick: act('/start') }, t(job.status === 'draft' ? 'run' : 'resume')),
     ['queued', 'running'].includes(job.status) && h('button', { class: 'main', onclick: act('/pause') }, t('pause')));
 }
@@ -95,7 +95,7 @@ export async function view(root, { app, id }) {
     const begun = job.requests > 0 || job.finished > 0, counted = job.step_list.some(s => s.pages), columns = begun ? ['found', 'fresh', counted && 'pages'].filter(Boolean) : [];
     return h('article', { class: 'detail' }, h('p', { class: 'back' }, h('a', { href: '#/jobs' }, t('back'))),
       h('div', { class: 'head' }, h('div', {}, h('h1', {}, job.name),
-        h('div', { class: 'row' }, tag(job), h('span', { class: 'soft small' }, [t('k_' + job.kind), job.collection, begun && t('steps_done', n(job.finished), n(job.steps))].filter(Boolean).join(', ')), stuck(job, state)), why(job)), actions(job, app, () => update(true))),
+        h('div', { class: 'row' }, tag(job), h('span', { class: 'soft small' }, [t('k_' + job.kind), begun && t('steps_done', n(job.finished), n(job.steps))].filter(Boolean).join(', ')), h('a', { class: 'small', href: `#/files?folder=${encodeURIComponent(job.collection)}` }, job.collection ? t('in_folder', job.collection) : t('no_folder')), stuck(job, state)), why(job)), actions(job, app, () => update(true))),
       job.notes && h('p', { class: 'lead' }, job.notes),
       watch(job, state, plan, pick),
       h('div', { class: begun && job.events.length ? 'pair' : '' }, h('section', { class: 'sheet' }, h('h2', {}, t(begun ? 'steps' : 'plan')), h('div', { class: 'scroll steps', tabindex: 0 }, h('table', {},

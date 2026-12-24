@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from .application.accounts import Accounts
 from .application.archive import Archive
 from .application.collector import Collector
+from .application.folders import Folders
 from .application.jobs import JobService
 from .application.labelling import Labelling
 from .application.networks import Networks
@@ -12,8 +13,9 @@ from .application.pacing import Pacer
 from .application.ports import KeyStore, Labeller, SessionStore, XGateway
 from .application.scheduler import Scheduler
 from .infrastructure.graph import NetworkxEngine
-from .infrastructure.paths import credentials_file, data_file
+from .infrastructure.paths import credentials_file, data_file, shown_data_file
 from .infrastructure.sqlite.database import Database
+from .infrastructure.sqlite.folders import SqliteFolders
 from .infrastructure.sqlite.labels import SqliteLabels
 from .infrastructure.sqlite.repositories import (
     SqliteAccounts, SqliteGroupings, SqliteJobs, SqliteNetwork, SqlitePosts, SqliteRequestLog, SqliteSettings)
@@ -37,7 +39,8 @@ class Container:
         self.collector = Collector(self.x, self.jobs, self.posts, self.network, self.settings, self.pacer)
         self.scheduler = Scheduler(self.collector, self.jobs, self.settings, self.accounts, self.pacer)
         self.job_service = JobService(self.jobs, self.settings)
-        self.archive = Archive(self.posts, self.network, self.labels)
+        self.archive = Archive(self.posts, self.network, self.labels, self.jobs)
+        self.folders = Folders(SqliteFolders(self.db), self.jobs)
         self.networks = Networks(self.network, self.posts, SqliteGroupings(self.db), NetworkxEngine())
         self.labelling = Labelling(self.labels, self.posts, self.keys, self.providers)
 
@@ -53,7 +56,7 @@ def build():
     gateway = TwscrapeGateway(credentials_file())
     keys = FileKeyStore(credentials_file("llm.json"))
     providers = {x.name: x for x in (Ollama(keys), Claude(keys), OpenAI(keys))}
-    return create_api(Container(Database(data_file()), gateway, gateway, keys, providers))
+    return create_api(Container(Database(data_file(), shown_data_file()), gateway, gateway, keys, providers))
 
 
 def run():

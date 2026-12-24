@@ -12,6 +12,11 @@ def data_file() -> Path:
     return folder / "panopticus.db"
 
 
+def shown_data_file() -> str:
+    """The same file as the person finds it. Inside a container the real path would mean nothing to them."""
+    return os.environ.get("PANOPTICUS_DATA_SHOWN") or str(data_file())
+
+
 def credentials_file(name: str = "session.db") -> Path:
     """Session cookies and API keys. Kept apart from the data, so sharing the data never shares them."""
     default = Path.home() / ".local/share/x-panopticus"

@@ -58,8 +58,8 @@ function postCard(x, app) {
   h('div', { class: 'when' }, h('div', {}, day(x.date)), h('div', { class: 'soft small' }, utc(x.date))), [['likes_word', x.likes], ['reposts_word', x.retweets], ['replies_word', x.replies]].map(([k, v]) => h('div', { class: 'num' }, n(v), h('span', { class: 'unseen' }, ` ${t(k).toLowerCase()}`))));
 }
 
-function importDialog(app, done) {
-  const folder = h('input', { maxlength: 100 }), log = h('div', { class: 'small', 'aria-live': 'polite' });
+function importDialog(app, facets, done) {
+  const folder = h('input', { maxlength: 100, list: 'folders' }), log = h('div', { class: 'small', 'aria-live': 'polite' });
   const file = h('input', { type: 'file', multiple: true, accept: '.jsonl,.ndjson,.json', onchange: async () => {
     file.disabled = true;
     for (const x of file.files) {
@@ -74,7 +74,7 @@ function importDialog(app, done) {
     file.value = '';
     done();
   } });
-  const box = h('dialog', { onclose: () => box.remove() }, h('div', { class: 'stack' }, h('h2', {}, t('import')), h('label', {}, t('import_folder'), folder), h('label', {}, t('import_choose'), file), log, h('button', { onclick: () => box.close() }, 'OK')));
+  const box = h('dialog', { onclose: () => box.remove() }, h('div', { class: 'stack' }, h('h2', {}, t('import')), h('p', { class: 'soft small' }, t('import_job')), h('label', {}, t('import_folder'), folder), h('datalist', { id: 'folders' }, facets.collections.map(x => h('option', { value: x.name }))), h('label', {}, t('import_choose'), file), log, h('button', { onclick: () => box.close() }, 'OK')));
   document.body.append(box);
   box.showModal();
 }
@@ -91,15 +91,21 @@ export async function view(root, { app, params }) {
   const input = (key, label, type = 'text', cls) => h('label', { class: cls }, t(label), h('input', { type, value: f[key], min: type === 'number' ? 0 : null, oninput: e => typed({ [key]: e.target.value }) }), key === 'text' && h('small', {}, t('search_hint')));
   const check = (key, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: Boolean(f[key]), onchange: e => change({ [key]: e.target.checked ? 'true' : '' }) }), t(label));
 
+  function pickJob() {
+    const known = facets.jobs.filter(x => !f.collection || x.collection === f.collection || String(x.id) === f.job), many = f.job.split(',').length;
+    const missing = f.job && !known.some(x => String(x.id) === f.job) ? [[f.job, many > 1 ? t('n_jobs', n(many)) : t('from_job', f.job)]] : [];
+    return select('job_word', f.job, [['', t('any_job')], ...missing, ...known.map(x => [String(x.id), `${x.name} (${n(x.found)})`])], v => change({ job: v }));
+  }
+
   function drawFilters() {
     filters.replaceChildren(input('text', 'search_text', 'search', 'text'),
       select('author', f.author, [['', t('anyone')], ...(f.author && !facets.authors.some(x => x.username === f.author) ? [[f.author, f.author]] : []), ...facets.authors.map(x => [x.username, `${x.username} (${n(x.n)})`])], v => change({ author: v })),
-      select('collection', f.collection, [['', t('any_folder')], ...facets.collections.map(x => [x.name, `${x.name} (${n(x.n)})`])], v => change({ collection: v })),
+      select('collection', f.collection, [['', t('any_folder')], ...facets.collections.map(x => [x.name, `${x.name} (${n(x.n)})`])], v => { change({ collection: v, job: '' }); drawFilters(); }),
+      pickJob(),
       input('since', 'since', 'date'), input('until', 'until', 'date'), input('min_likes', 'min_likes', 'number'),
       select('type', f.type, [['', t('any_type')], ...['own', 'original', 'reply', 'quote', 'retweet'].map(x => [x, t('t_' + x)])], v => change({ type: v })),
       select('sort', sort, [...COLUMNS.slice(1), COLUMNS[0]].flatMap(x => x.slice(1)).concat('collected').map(x => [x, t('o_' + x)]), v => { sort = v; change({}); }),
       h('div', { class: 'row checks' }, check('starred', 'only_starred'), check('noted', 'only_noted'),
-      f.job && h('span', { class: 'tag' }, t('from_job', f.job)),
       h('button', { class: 'link', onclick: () => { for (const x of FILTERS) f[x] = ''; change({}); drawFilters(); } }, t('clear'))));
   }
 
@@ -133,7 +139,7 @@ export async function view(root, { app, params }) {
     } catch (error) { toast(explain(error), true); }
   }
 
-  const importer = h('button', { onclick: () => importDialog(app, async () => { Object.assign(facets, await api('/facets')); drawFilters(); load(); }) }, t('import'));
+  const importer = h('button', { onclick: () => importDialog(app, facets, async () => { Object.assign(facets, await api('/facets')); drawFilters(); load(); }) }, t('import'));
   drawFilters();
   root.replaceChildren(h('div', { class: 'stack' }, h('div', { class: 'head' }, h('div', {}, h('h1', {}, t('read_title')), count), actions), h('div', { class: 'aided' }, filters, h('div', { class: 'stack' }, summary, list, more))));
   await load();

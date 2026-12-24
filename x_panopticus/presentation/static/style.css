@@ -159,3 +159,11 @@ th, td { padding: 12px 16px 12px 0; border-bottom: 1px solid var(--line); vertic
   .aided > .filters { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .aided > .filters > :is(.text, .checks, .link, div) { grid-column: 1 / -1; }
 }
 @media (max-width: 700px) { .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .tabs button, .tabs button:is(:first-child, :last-child) { border-radius: var(--radius-sm); margin: 0; padding: 6px 10px; } .head > .tabs, .head > div:has(> .tabs) { flex: 1 1 100%; } }
+
+/* files */
+.picked { min-height: 44px; margin: 0 0 10px; align-content: center; } .picked select { width: auto; max-width: 260px; }
+.files :is(th, td):first-child { width: 44px; } .files input { display: block; margin-top: 2px; } .files td > a { white-space: normal; font-weight: 600; } .files .tag { font-size: 15px; }
+.filing .list { position: static; max-height: none; } .files .tick { display: none; }
+.stored { font-size: 15px; } .stored p { margin: 0; } .stored ul { margin: 16px 0 0; padding-left: 18px; color: var(--ink-muted); } .stored li { margin-bottom: 8px; } .stored .facts { margin: 16px 0 0; grid-template-columns: repeat(3, auto); justify-content: space-between; } .stored .facts b { font-size: 26px; } code { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
+.pick { max-height: 340px; overflow: auto; border: 1px solid var(--control); border-radius: var(--radius-sm); padding: 6px 14px 10px; } .pick .check { min-height: 38px; } .pick .check:not(.folder) { padding-left: 30px; } .pick .check > .small { margin-left: auto; } .sources p { margin: 0 0 8px; }
+@media (max-width: 860px) { .desk.filing .list, .desk.filing .detail { display: grid; } .desk.filing .list { display: block; } }

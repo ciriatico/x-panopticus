@@ -34,6 +34,23 @@ class JobIn(PlanIn):
     queue: bool = False
 
 
+JobIds = Annotated[str, Field(pattern=r"^(\d{1,15}(,\d{1,15})*)?$")]  # one or more collections: "3" or "3,8"
+
+
+class JobChange(BaseModel):
+    name: str
+
+
+class MoveIn(BaseModel):
+    jobs: list[int]
+    to: str
+
+
+class FolderIn(BaseModel):
+    name: str
+    to: str = ""
+
+
 class NoteIn(BaseModel):
     note: str = Field(max_length=1000)
 
@@ -71,7 +88,7 @@ class FiltersIn(BaseModel):
     starred: bool = False
     noted: bool = False
     collection: str = ""
-    job: int | None = None
+    job: JobIds = ""
 
 
 class SampleIn(BaseModel):
@@ -100,7 +117,7 @@ class ReviewIn(BaseModel):
 
 def post_filters(text: str = "", author: str = "", since: str = "", until: str = "", min_likes: int | None = None,
                  type: PostType = "", starred: bool = False, noted: bool = False,
-                 collection: str = "", job: int | None = None) -> dict:
+                 collection: str = "", job: JobIds = "") -> dict:
     return dict(text=text, author=author, since=since, until=until, min_likes=min_likes, type=type, starred=starred,
                 noted=noted, collection=collection, job=job)
 
@@ -282,6 +299,35 @@ def create_api(c) -> FastAPI:
         c.scheduler.delete(job_id)
         return {"ok": True}
 
+    @app.patch("/api/jobs/{job_id}")
+    def rename_job(job_id: int, body: JobChange):
+        c.folders.rename_job(job_id, body.name)
+        return {"ok": True}
+
+    # folders. Names go in the body: they may have slashes.
+
+    @app.get("/api/folders")
+    def list_folders():
+        return c.folders.overview()
+
+    @app.post("/api/folders")
+    async def add_folder(body: FolderIn):
+        return {"name": c.folders.create(body.name)}
+
+    @app.patch("/api/folders")
+    async def rename_folder(body: FolderIn):
+        return {"name": c.folders.rename(body.name, body.to)}
+
+    @app.post("/api/folders/dissolve")
+    async def dissolve_folder(body: FolderIn):
+        c.folders.dissolve(body.name)
+        return {"ok": True}
+
+    @app.post("/api/folders/move")
+    async def move_jobs(body: MoveIn):
+        c.folders.move(body.jobs, body.to)
+        return {"ok": True}
+
     @app.post("/api/queue/release")
     async def release_queue():
         c.scheduler.release()
@@ -299,7 +345,8 @@ def create_api(c) -> FastAPI:
 
     @app.get("/api/facets")
     def facets():
-        return {**c.posts.facets(), "sources": c.network.sources()}
+        return {**c.posts.facets(), "sources": c.network.sources(),
+                "jobs": [{k: x[k] for k in ("id", "name", "collection", "status", "found", "finished_at")} for x in c.jobs.summaries() if x["has_posts"] and x["found"]]}
 
     @app.patch("/api/posts/{post_id}")
     def mark_post(post_id: int, body: MarkIn):

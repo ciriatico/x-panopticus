@@ -3,16 +3,17 @@ import { explain, language, n, reason, t } from './i18n.js';
 import { symbol } from './rotunda.js';
 import * as collect from './view_collect.js';
 import * as jobs from './view_jobs.js';
+import * as files from './view_files.js';
 import * as read from './view_read.js';
 import * as graph from './view_graph.js';
 import * as label from './view_label.js';
 import * as people from './view_accounts.js';
 
-const VIEWS = { jobs: jobs.view, new: collect.view, read: read.view, label: label.view, graph: graph.view, network: read.network, accounts: people.view, settings: people.settings, help: people.help };
+const VIEWS = { jobs: jobs.view, files: files.view, new: collect.view, read: read.view, label: label.view, graph: graph.view, network: read.network, accounts: people.view, settings: people.settings, help: people.help };
 const main = document.getElementById('main');
 const bar = document.getElementById('bar');
 // What each address belongs to in the menu.
-const WORK = ['jobs', 'read', 'label', 'graph'], WITHIN = { new: 'jobs', network: 'graph', '': 'jobs' };
+const WORK = ['jobs', 'files', 'read', 'label', 'graph'], WITHIN = { new: 'jobs', network: 'graph', '': 'jobs' };
 const alertBox = h('div');
 let state = null, shown = '', alertShown = '', cleanup = null, visit = 0;
 

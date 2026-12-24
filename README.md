@@ -55,6 +55,10 @@ Search and filter everything you have, mark posts, write notes, copy a citation 
   <img src="docs/read-light.png" alt="The Read screen: filters, a chart of posts per month, and a table of posts with date and likes.">
 </picture>
 
+### Organize
+
+Every collection, and every file you import, is listed in **Files**. Put them in folders, move and rename them, and read, label or export a whole folder at once. The same screen shows where the data is and how much space it takes.
+
 ### See networks
 
 Preview who follows whom, which accounts they follow in common, and who talks to whom. Click an account to see its ties. Let an algorithm (Louvain, Leiden and others) suggest groups, then name, colour and correct them yourself. Export to [Gephi](https://gephi.org), CSV or an image. The app also says when a network reflects your collection more than the real thing.
@@ -66,7 +70,7 @@ Preview who follows whom, which accounts they follow in common, and who talks to
 
 ### Label
 
-Write a rubric, draw a sample, and let a language model suggest labels. It can run on your own computer with [Ollama](https://ollama.com), or through the Claude or OpenAI APIs. You review each suggestion, and the app shows how often you and the model agree.
+Write a rubric, draw a sample from everything or from the collections you choose, and let a language model suggest labels. It can run on your own computer with [Ollama](https://ollama.com), or through the Claude or OpenAI APIs. You review each suggestion, and the app shows how often you and the model agree.
 
 The interface is in English and Brazilian Portuguese, with a light and a dark theme.
 
@@ -97,7 +101,7 @@ To stop the app, run `docker compose down`. Your data stays.
 
 ## Where things are kept
 
-Everything you collect is in the `data` folder, in a single SQLite file. To back it up, stop the app and copy the folder. X cookies and API keys are kept somewhere else (a Docker volume), so you can share the data without sharing them. The app has no login and only answers on your own computer, so do not publish its port.
+Everything you collect is in the `data` folder, in a single SQLite file. The folders in the app organize that file from the inside: on the disk there is not one for each. To get separate files, open a folder in **Files** and export it. To back it up, stop the app and copy the folder. X cookies and API keys are kept somewhere else (a Docker volume), so you can share the data without sharing them. The app has no login and only answers on your own computer, so do not publish its port.
 
 ## Settings
 
@@ -117,7 +121,7 @@ Python, FastAPI and SQLite, with a plain JavaScript interface that needs no buil
 ```
 x_panopticus/
   domain/          entities and rules: query planning, rubrics, sampling, agreement, networks
-  application/     use cases (collecting, queue, accounts, labelling, networks, archive) and ports
+  application/     use cases (collecting, queue, folders, accounts, labelling, networks, archive) and ports
   infrastructure/  SQLite, the twscrape gateway, NetworkX, Ollama, Claude and OpenAI
   presentation/    HTTP API and the web interface
   main.py          wires the layers together

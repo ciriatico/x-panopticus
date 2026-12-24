@@ -138,4 +138,8 @@ uv venv && uv pip install -e ".[dev]"
 
 `requirements.lock` pins what goes into the image. To update it: `uv pip compile pyproject.toml --python-version 3.13 -o requirements.lock --upgrade`. To redraw the pictures above: `.venv/bin/python docs/make_screenshots.py`.
 
+## License
+
+[MIT](LICENSE): use it, change it and share it, as long as you keep the copyright notice.
+
 The typefaces are Barlow and Barlow Condensed, under the [SIL Open Font License](x_panopticus/presentation/static/fonts/LICENSE-OFL.txt). They ship with the app, so it loads nothing from outside. X Panopticus is an independent project, not affiliated with X.

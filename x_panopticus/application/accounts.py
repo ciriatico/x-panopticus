@@ -6,20 +6,21 @@ switch would carry on doing whatever took the first one down.
 """
 import asyncio
 import re
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import datetime, timezone
 
 from ..domain.errors import Conflict, DomainError, NotFound, SessionUnavailable
 from ..domain.model import Account, AccountStatus
 from ..domain.planning import usernames
-from .ports import AccountRepository, JobRepository, SessionStore, SettingsRepository, XGateway
+from .ports import AccountRepository, SessionStore, SettingsRepository, XGateway
 
 LOST_SESSION = ("session_invalid", "no_session")
 
 
 class Accounts:
-    def __init__(self, book: AccountRepository, sessions: SessionStore, x: XGateway, jobs: JobRepository, settings: SettingsRepository):
-        self.book, self.sessions, self.x, self.jobs, self.settings = book, sessions, x, jobs, settings
+    def __init__(self, book: AccountRepository, sessions: SessionStore, x: XGateway, requeue: Callable[[str], None], settings: SettingsRepository):
+        self.book, self.sessions, self.x, self.requeue, self.settings = book, sessions, x, requeue, settings
         self.lock = asyncio.Lock()  # held while an account is talking to X
         self._testing: str | None = None
 
@@ -118,7 +119,7 @@ class Accounts:
             # The person just dealt with it, so what stopped because of the account goes on.
             self.settings.set_hold("")
             for reason in LOST_SESSION:
-                self.jobs.requeue(reason)
+                self.requeue(reason)
 
     def _get(self, username: str) -> Account:
         for account in self.book.list():

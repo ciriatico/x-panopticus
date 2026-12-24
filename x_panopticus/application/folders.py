@@ -16,6 +16,10 @@ class Folders:
     def __init__(self, folders: FolderRepository, jobs: JobRepository):
         self.folders, self.jobs = folders, jobs
 
+    def stored(self) -> dict:
+        """Where the data is, and how much of it."""
+        return self.folders.stored()
+
     def overview(self) -> dict:
         return {"folders": self.folders.all(), "stored": self.folders.stored()}
 

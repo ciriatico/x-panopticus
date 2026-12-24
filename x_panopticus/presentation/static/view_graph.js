@@ -1,4 +1,4 @@
-import { api, h, query, toast } from './dom.js';
+import { api, at, h, query, toast } from './dom.js';
 import { explain, n, t } from './i18n.js';
 import { later, networkTabs, select } from './view_read.js';
 
@@ -173,8 +173,8 @@ export async function view(root, { app, params }) {
     }, e.target);
 
     function drawGroups() {
-      files.replaceChildren(t('export'), h('a', { href: `/api/export/network.gexf?${q}${chosen ? `&grouping=${chosen.id}` : ''}` }, 'Gephi (GEXF)'), h('a', { href: `/api/export/network-accounts.csv?${q}${chosen ? `&grouping=${chosen.id}` : ''}` }, t('g_csv_accounts')),
-        h('a', { href: `/api/export/network.csv?${q}` }, t('g_csv_ties')), h('button', { class: 'link', onclick: () => map.save(`${f.kind}.svg`) }, t('g_image')));
+      files.replaceChildren(t('export'), h('a', { href: at(`/export/network.gexf?${q}${chosen ? `&grouping=${chosen.id}` : ''}`) }, 'Gephi (GEXF)'), h('a', { href: at(`/export/network-accounts.csv?${q}${chosen ? `&grouping=${chosen.id}` : ''}`) }, t('g_csv_accounts')),
+        h('a', { href: at(`/export/network.csv?${q}`) }, t('g_csv_ties')), h('button', { class: 'link', onclick: () => map.save(`${f.kind}.svg`) }, t('g_image')));
       const by = select('g_colour_by', plain ? 'plain' : chosen?.id, [['', t('g_by_algorithm')], ['plain', t('g_plain')], ...saved.map(x => [String(x.id), x.name])], v => { chosen = saved.find(x => String(x.id) === v) || null; plain = v === 'plain'; brush = null; show(whole, q); });
       if (plain) return groups.replaceChildren(h('div', { class: 'filters' }, by), h('p', { class: 'soft small' }, t('g_plain_h')));
       if (!chosen) {

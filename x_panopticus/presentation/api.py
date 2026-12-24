@@ -4,9 +4,9 @@ import tempfile
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -49,6 +49,11 @@ class MoveIn(BaseModel):
 class FolderIn(BaseModel):
     name: str
     to: str = ""
+
+
+class EnvironmentIn(BaseModel):
+    name: str
+    description: str = ""
 
 
 class NoteIn(BaseModel):
@@ -185,12 +190,9 @@ def create_api(c) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app):
-        c.labels.recover()
-        c.scheduler.start()
+        c.start()
         yield
-        await c.labelling.stop()
-        await c.scheduler.stop()
-        c.db.close()
+        await c.stop()
 
     app = FastAPI(title="X Panopticus", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -214,13 +216,19 @@ def create_api(c) -> FastAPI:
         status = 404 if isinstance(error, NotFound) else 409 if isinstance(error, (Conflict, CollectionStopped)) else 422
         return JSONResponse({"code": error.code, "detail": error.detail}, status)
 
+    async def here(environment: int):
+        return c.environments.get(environment)
+
+    # Everything about one environment says which one, so two tabs can be in different ones.
+    space, Here = APIRouter(prefix="/api/environments/{environment}"), Annotated[Any, Depends(here)]
+
     # overview
 
     @app.get("/api/state")
     async def state():
         accounts, settings = await c.accounts.overview(), c.settings.load()
         return {"version": __version__, "accounts": accounts, "hold": c.settings.hold(),
-                "running": c.scheduler.current, "waiting_until": c.pacer.waiting_until, "settings": asdict(settings)}
+                "running": c.environments.running(), "environments": c.environments.names(), "waiting_until": c.pacer.waiting_until, "settings": asdict(settings)}
 
     @app.put("/api/settings")
     async def save_settings(values: dict):
@@ -231,6 +239,26 @@ def create_api(c) -> FastAPI:
         c.settings.store(settings)
         c.scheduler.wake()
         return asdict(settings)
+
+    # environments
+
+    @app.get("/api/environments")
+    def list_environments():
+        return c.environments.overview()
+
+    @app.post("/api/environments")
+    async def add_environment(body: EnvironmentIn):
+        return {"id": c.environments.create(body.name, body.description)}
+
+    @app.patch("/api/environments/{environment}")
+    async def change_environment(environment: int, body: EnvironmentIn):
+        c.environments.describe(environment, body.name, body.description)
+        return {"ok": True}
+
+    @app.delete("/api/environments/{environment}")
+    async def delete_environment(environment: int):
+        c.environments.delete(environment)
+        return {"ok": True}
 
     # accounts
 
@@ -262,70 +290,70 @@ def create_api(c) -> FastAPI:
 
     # collections
 
-    @app.post("/api/plan")
-    async def preview(body: PlanIn):
-        return c.job_service.preview(body.kind, body.params)
+    @space.post("/plan")
+    async def preview(e: Here, body: PlanIn):
+        return e.job_service.preview(body.kind, body.params)
 
-    @app.get("/api/jobs")
-    def list_jobs():
-        return c.jobs.summaries()
+    @space.get("/jobs")
+    def list_jobs(e: Here):
+        return e.jobs.summaries()
 
-    @app.post("/api/jobs")
-    async def create_job(body: JobIn):
-        job_id = c.job_service.create(**body.model_dump())
+    @space.post("/jobs")
+    async def create_job(e: Here, body: JobIn):
+        job_id = e.job_service.create(**body.model_dump())
         c.scheduler.wake()
         return {"id": job_id}
 
-    @app.get("/api/jobs/{job_id}")
-    def read_job(job_id: int):
-        job = next((x for x in c.jobs.summaries() if x["id"] == job_id), None)
+    @space.get("/jobs/{job_id}")
+    def read_job(e: Here, job_id: int):
+        job = next((x for x in e.jobs.summaries() if x["id"] == job_id), None)
         if not job:
             raise NotFound("job_not_found")
-        steps = [{k: v for k, v in asdict(x).items() if k not in ("cursor", "job_id")} for x in c.jobs.steps(job_id)]
-        return {**job, "step_list": steps, "events": c.jobs.events(job_id)}
+        steps = [{k: v for k, v in asdict(x).items() if k not in ("cursor", "job_id")} for x in e.jobs.steps(job_id)]
+        return {**job, "step_list": steps, "events": e.jobs.events(job_id)}
 
-    @app.post("/api/jobs/{job_id}/start")
-    async def start_job(job_id: int):
-        c.scheduler.enqueue(job_id)
+    @space.post("/jobs/{job_id}/start")
+    async def start_job(e: Here, job_id: int):
+        e.queue.enqueue(job_id)
         return {"ok": True}
 
-    @app.post("/api/jobs/{job_id}/pause")
-    async def pause_job(job_id: int):
-        c.scheduler.pause(job_id)
+    @space.post("/jobs/{job_id}/pause")
+    async def pause_job(e: Here, job_id: int):
+        e.queue.pause(job_id)
         return {"ok": True}
 
-    @app.delete("/api/jobs/{job_id}")
-    async def delete_job(job_id: int):
-        c.scheduler.delete(job_id)
+    @space.delete("/jobs/{job_id}")
+    async def delete_job(e: Here, job_id: int):
+        e.queue.delete(job_id)
         return {"ok": True}
 
-    @app.patch("/api/jobs/{job_id}")
-    def rename_job(job_id: int, body: JobChange):
-        c.folders.rename_job(job_id, body.name)
+    @space.patch("/jobs/{job_id}")
+    def rename_job(e: Here, job_id: int, body: JobChange):
+        e.folders.rename_job(job_id, body.name)
         return {"ok": True}
 
     # folders. Names go in the body: they may have slashes.
 
-    @app.get("/api/folders")
-    def list_folders():
-        return c.folders.overview()
+    @space.get("/folders")
+    def list_folders(e: Here):
+        return e.folders.overview()
 
-    @app.post("/api/folders")
-    async def add_folder(body: FolderIn):
-        return {"name": c.folders.create(body.name)}
+    @space.post("/folders")
+    async def add_folder(e: Here, body: FolderIn):
+        return {"name": e.folders.create(body.name)}
 
-    @app.patch("/api/folders")
-    async def rename_folder(body: FolderIn):
-        return {"name": c.folders.rename(body.name, body.to)}
+    @space.patch("/folders")
+    async def rename_folder(e: Here, body: FolderIn):
+        return {"name": e.folders.rename(body.name, body.to)}
 
-    @app.post("/api/folders/dissolve")
-    async def dissolve_folder(body: FolderIn):
-        c.folders.dissolve(body.name)
+    @space.post("/folders/dissolve")
+    async def dissolve_folder(e: Here, body: FolderIn):
+        e.folders.dissolve(body.name)
         return {"ok": True}
 
-    @app.post("/api/folders/move")
-    async def move_jobs(body: MoveIn):
-        c.folders.move(body.jobs, body.to)
+    @space.post("/folders/move")
+    async def move_jobs(e: Here, body: MoveIn):
+        e.folders.move(body.jobs, body.to)
         return {"ok": True}
 
     @app.post("/api/queue/release")
@@ -335,177 +363,179 @@ def create_api(c) -> FastAPI:
 
     # reading
 
-    @app.get("/api/posts")
-    def list_posts(filters: PostFilter, sort: str = "newest", offset: Page = 0, limit: Annotated[int, Query(ge=1, le=100)] = 30):
-        return {"items": [post_view(x) for x in c.posts.page(filters, sort, limit, offset)["items"]]}
+    @space.get("/posts")
+    def list_posts(e: Here, filters: PostFilter, sort: str = "newest", offset: Page = 0, limit: Annotated[int, Query(ge=1, le=100)] = 30):
+        return {"items": [post_view(x) for x in e.posts.page(filters, sort, limit, offset)["items"]]}
 
-    @app.get("/api/posts/overview")
-    def posts_overview(filters: PostFilter):
-        return c.posts.overview(filters)
+    @space.get("/posts/overview")
+    def posts_overview(e: Here, filters: PostFilter):
+        return e.posts.overview(filters)
 
-    @app.get("/api/facets")
-    def facets():
-        return {**c.posts.facets(), "sources": c.network.sources(),
-                "jobs": [{k: x[k] for k in ("id", "name", "collection", "status", "found", "finished_at")} for x in c.jobs.summaries() if x["has_posts"] and x["found"]]}
+    @space.get("/facets")
+    def facets(e: Here):
+        return {**e.posts.facets(), "sources": e.network.sources(),
+                "jobs": [{k: x[k] for k in ("id", "name", "collection", "status", "found", "finished_at")} for x in e.jobs.summaries() if x["has_posts"] and x["found"]]}
 
-    @app.patch("/api/posts/{post_id}")
-    def mark_post(post_id: int, body: MarkIn):
-        if not c.posts.mark(post_id, body.starred, body.note):
+    @space.patch("/posts/{post_id}")
+    def mark_post(e: Here, post_id: int, body: MarkIn):
+        if not e.posts.mark(post_id, body.starred, body.note):
             raise NotFound("post_not_found")
         return {"ok": True}
 
-    @app.get("/api/follows")
-    def list_follows(filters: FollowFilter, offset: Page = 0, limit: Annotated[int, Query(ge=1, le=200)] = 50):
-        page = c.network.page(filters, limit, offset)
+    @space.get("/follows")
+    def list_follows(e: Here, filters: FollowFilter, offset: Page = 0, limit: Annotated[int, Query(ge=1, le=200)] = 50):
+        page = e.network.page(filters, limit, offset)
         return {**page, "items": [{**x, "id": str(x["id"])} for x in page["items"]]}
 
     # networks
 
-    @app.get("/api/networks")
-    def draw_network(options: NetworkOptions):
-        return c.networks.draw(**options)
+    @space.get("/networks")
+    def draw_network(e: Here, options: NetworkOptions):
+        return e.networks.draw(**options)
 
-    @app.get("/api/export/network.gexf")
-    def export_gexf(options: NetworkOptions, grouping: int | None = None):
-        return _download(iter([c.networks.gexf(grouping, **options)]), f"{options['kind']}.gexf", "application/gexf+xml")
+    @space.get("/export/network.gexf")
+    def export_gexf(e: Here, options: NetworkOptions, grouping: int | None = None):
+        return _download(iter([e.networks.gexf(grouping, **options)]), f"{options['kind']}.gexf", "application/gexf+xml")
 
-    @app.get("/api/export/network.csv")
-    def export_ties(options: NetworkOptions):
-        return _download(c.networks.ties_csv(**options), f"{options['kind']}-ties.csv", "text/csv; charset=utf-8")
+    @space.get("/export/network.csv")
+    def export_ties(e: Here, options: NetworkOptions):
+        return _download(e.networks.ties_csv(**options), f"{options['kind']}-ties.csv", "text/csv; charset=utf-8")
 
-    @app.get("/api/export/network-accounts.csv")
-    def export_accounts(options: NetworkOptions, grouping: int | None = None):
-        return _download(c.networks.accounts_csv(grouping, **options), f"{options['kind']}-accounts.csv", "text/csv; charset=utf-8")
+    @space.get("/export/network-accounts.csv")
+    def export_accounts(e: Here, options: NetworkOptions, grouping: int | None = None):
+        return _download(e.networks.accounts_csv(grouping, **options), f"{options['kind']}-accounts.csv", "text/csv; charset=utf-8")
 
-    @app.get("/api/groupings")
-    def list_groupings():
-        return c.networks.groupings.list()
+    @space.get("/groupings")
+    def list_groupings(e: Here):
+        return e.networks.groupings.list()
 
-    @app.post("/api/groupings")
-    def add_grouping(body: GroupingIn):
-        return {"id": c.networks.save_grouping(body.model_dump())}
+    @space.post("/groupings")
+    def add_grouping(e: Here, body: GroupingIn):
+        return {"id": e.networks.save_grouping(body.model_dump())}
 
-    @app.put("/api/groupings/{grouping_id}")
-    def change_grouping(grouping_id: int, body: GroupingIn):
-        return {"id": c.networks.save_grouping(body.model_dump(), grouping_id)}
+    @space.put("/groupings/{grouping_id}")
+    def change_grouping(e: Here, grouping_id: int, body: GroupingIn):
+        return {"id": e.networks.save_grouping(body.model_dump(), grouping_id)}
 
-    @app.delete("/api/groupings/{grouping_id}")
-    def delete_grouping(grouping_id: int):
-        c.networks.groupings.delete(grouping_id)
+    @space.delete("/groupings/{grouping_id}")
+    def delete_grouping(e: Here, grouping_id: int):
+        e.networks.groupings.delete(grouping_id)
         return {"ok": True}
 
     # labelling with language models
 
     @app.get("/api/llm")
     def list_providers():
-        return c.labelling.overview()
+        return c.providers.overview()
 
     @app.get("/api/llm/{provider}/models")
     async def list_models(provider: str):
-        return await c.labelling.models(provider)
+        return await c.providers.models(provider)
 
     @app.put("/api/llm/{provider}")
     def configure_provider(provider: str, body: KeyIn):
-        c.labelling.set_url(provider, body.url) if body.url else c.labelling.set_key(provider, body.key)
+        c.providers.set_url(provider, body.url) if body.url else c.providers.set_key(provider, body.key)
         return {"ok": True}
 
     @app.delete("/api/llm/{provider}")
     def forget_key(provider: str):
-        c.keys.delete(provider)
+        c.providers.forget_key(provider)
         return {"ok": True}
 
-    @app.get("/api/rubrics")
-    def list_rubrics():
-        return c.labels.rubrics()
+    @space.get("/rubrics")
+    def list_rubrics(e: Here):
+        return e.labels.rubrics()
 
-    @app.post("/api/rubrics")
-    def add_rubric(body: RubricIn):
-        return {"id": c.labelling.save_rubric(body.model_dump())}
+    @space.post("/rubrics")
+    def add_rubric(e: Here, body: RubricIn):
+        return {"id": e.labelling.save_rubric(body.model_dump())}
 
-    @app.put("/api/rubrics/{rubric_id}")
-    def change_rubric(rubric_id: int, body: RubricIn):
-        return {"id": c.labelling.save_rubric(body.model_dump(), rubric_id)}
+    @space.put("/rubrics/{rubric_id}")
+    def change_rubric(e: Here, rubric_id: int, body: RubricIn):
+        return {"id": e.labelling.save_rubric(body.model_dump(), rubric_id)}
 
-    @app.delete("/api/rubrics/{rubric_id}")
-    def delete_rubric(rubric_id: int):
-        c.labels.delete_rubric(rubric_id)
+    @space.delete("/rubrics/{rubric_id}")
+    def delete_rubric(e: Here, rubric_id: int):
+        e.labels.delete_rubric(rubric_id)
         return {"ok": True}
 
     def run_view(run) -> dict:
         return {**asdict(run), "rubric": run.rubric.data()}
 
-    @app.post("/api/labels/preview")
-    def preview_run(body: RunIn):
-        return c.labelling.preview(body.rubric, body.provider, body.model, body.params.model_dump())
+    @space.post("/labels/preview")
+    def preview_run(e: Here, body: RunIn):
+        return e.labelling.preview(body.rubric, body.provider, body.model, body.params.model_dump())
 
-    @app.get("/api/labels")
-    def list_runs():
-        return [run_view(x) for x in c.labels.runs()]
+    @space.get("/labels")
+    def list_runs(e: Here):
+        return [run_view(x) for x in e.labels.runs()]
 
-    @app.post("/api/labels")
-    async def create_run(body: RunIn):
-        run_id = c.labelling.create(body.name, body.rubric, body.provider, body.model, body.params.model_dump())
-        c.labelling.start(run_id)
+    @space.post("/labels")
+    async def create_run(e: Here, body: RunIn):
+        run_id = e.labelling.create(body.name, body.rubric, body.provider, body.model, body.params.model_dump())
+        e.labelling.start(run_id)
         return {"id": run_id}
 
-    @app.get("/api/labels/{run_id}")
-    def read_run(run_id: int):
-        out = c.labelling.read(run_id)
+    @space.get("/labels/{run_id}")
+    def read_run(e: Here, run_id: int):
+        out = e.labelling.read(run_id)
         return {**out, "run": run_view(out["run"])}
 
-    @app.post("/api/labels/{run_id}/start")
-    async def start_run(run_id: int):
-        c.labelling.start(run_id)
+    @space.post("/labels/{run_id}/start")
+    async def start_run(e: Here, run_id: int):
+        e.labelling.start(run_id)
         return {"ok": True}
 
-    @app.post("/api/labels/{run_id}/pause")
-    async def pause_run(run_id: int):
-        c.labelling.pause(run_id)
+    @space.post("/labels/{run_id}/pause")
+    async def pause_run(e: Here, run_id: int):
+        e.labelling.pause(run_id)
         return {"ok": True}
 
-    @app.delete("/api/labels/{run_id}")
-    async def delete_run(run_id: int):
-        c.labelling.delete(run_id)
+    @space.delete("/labels/{run_id}")
+    async def delete_run(e: Here, run_id: int):
+        e.labelling.delete(run_id)
         return {"ok": True}
 
-    @app.get("/api/labels/{run_id}/items")
-    def list_items(run_id: int, show: str = "all", label: str = "", offset: Page = 0, limit: Annotated[int, Query(ge=1, le=100)] = 20):
-        page = c.labels.items(run_id, show, label, limit, offset)
+    @space.get("/labels/{run_id}/items")
+    def list_items(e: Here, run_id: int, show: str = "all", label: str = "", offset: Page = 0, limit: Annotated[int, Query(ge=1, le=100)] = 20):
+        page = e.labels.items(run_id, show, label, limit, offset)
         fields = ("state", "labels", "certainty", "rationale", "model", "error", "detail", "person", "person_note")
         return {**page, "items": [{**{k: x[k] for k in fields}, "needs_context": bool(x["needs_context"]), "blind": bool(x["blind"]),
                                    "post": post_view(x["post"])} for x in page["items"]]}
 
-    @app.put("/api/labels/{run_id}/items/{post_id}")
-    def review_item(run_id: int, post_id: int, body: ReviewIn):
-        c.labelling.review(run_id, post_id, body.labels, body.note, body.blind)
+    @space.put("/labels/{run_id}/items/{post_id}")
+    def review_item(e: Here, run_id: int, post_id: int, body: ReviewIn):
+        e.labelling.review(run_id, post_id, body.labels, body.note, body.blind)
         return {"ok": True}
 
     # files
 
-    @app.get("/api/export/labels-{run_id}.csv")
-    def export_labels(run_id: int):
-        c.labelling.read(run_id)  # 404 when it does not exist
-        return _download(c.archive.labels_csv(run_id), f"labels-{run_id}.csv", "text/csv; charset=utf-8")
+    @space.get("/export/labels-{run_id}.csv")
+    def export_labels(e: Here, run_id: int):
+        e.labelling.read(run_id)  # 404 when it does not exist
+        return _download(e.archive.labels_csv(run_id), f"labels-{run_id}.csv", "text/csv; charset=utf-8")
 
-    @app.get("/api/export/posts.csv")
-    def export_posts_csv(filters: PostFilter):
-        return _download(c.archive.posts_csv(filters), "posts.csv", "text/csv; charset=utf-8")
+    @space.get("/export/posts.csv")
+    def export_posts_csv(e: Here, filters: PostFilter):
+        return _download(e.archive.posts_csv(filters), "posts.csv", "text/csv; charset=utf-8")
 
-    @app.get("/api/export/posts.jsonl")
-    def export_posts_jsonl(filters: PostFilter):
-        return _download(c.archive.posts_jsonl(filters), "posts.jsonl", "application/x-ndjson")
+    @space.get("/export/posts.jsonl")
+    def export_posts_jsonl(e: Here, filters: PostFilter):
+        return _download(e.archive.posts_jsonl(filters), "posts.jsonl", "application/x-ndjson")
 
-    @app.get("/api/export/follows.csv")
-    def export_follows(filters: FollowFilter):
-        return _download(c.archive.follows_csv(filters), "follows.csv", "text/csv; charset=utf-8")
+    @space.get("/export/follows.csv")
+    def export_follows(e: Here, filters: FollowFilter):
+        return _download(e.archive.follows_csv(filters), "follows.csv", "text/csv; charset=utf-8")
 
-    @app.post("/api/import")
-    async def import_file(request: Request, name: str = "file", collection: str = ""):
+    @space.post("/import")
+    async def import_file(e: Here, request: Request, name: str = "file", collection: str = ""):
         with tempfile.TemporaryFile() as file:
             async for chunk in request.stream():
                 file.write(chunk)
             file.seek(0)
-            return await run_in_threadpool(c.archive.load, file, name[:200], collection.strip()[:100])
+            return await run_in_threadpool(e.archive.load, file, name[:200], collection.strip()[:100])
+
+    app.include_router(space)
 
     # pages
 

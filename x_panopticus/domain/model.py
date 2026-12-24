@@ -60,6 +60,16 @@ class Job:
 
 
 @dataclass(frozen=True)
+class EnvironmentInfo:
+    """One piece of research. An empty name is the one that comes with the app, not named yet."""
+    id: int
+    name: str
+    file: str
+    created_at: str
+    description: str = ""
+
+
+@dataclass(frozen=True)
 class Page:
     """One response from X. `cursor` continues after it."""
     posts: list[dict] = field(default_factory=list)

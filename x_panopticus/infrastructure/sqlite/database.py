@@ -1,12 +1,26 @@
-"""SQLite connection and schema. One file, one connection, one lock."""
+"""SQLite connection and schemas. One file, one connection, one lock."""
 import sqlite3
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA = """
+# What belongs to the person and not to a piece of research. Ids are never used again: an old
+# address must not open another environment.
+SHARED = """
+CREATE TABLE IF NOT EXISTS environments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, file TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS requests (at TEXT NOT NULL, day TEXT NOT NULL, op TEXT NOT NULL, account TEXT NOT NULL COLLATE NOCASE);
+CREATE INDEX IF NOT EXISTS requests_account ON requests(account, day);
+CREATE TABLE IF NOT EXISTS accounts (
+  username TEXT PRIMARY KEY COLLATE NOCASE, added_at TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  in_use INTEGER NOT NULL DEFAULT 0, down_at TEXT, down_reason TEXT NOT NULL DEFAULT '');
+"""
+
+# One environment.
+RESEARCH = """
 CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, params TEXT NOT NULL,
   collection TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
@@ -27,10 +41,6 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_job ON events(job_id, id);
 CREATE TABLE IF NOT EXISTS requests (at TEXT NOT NULL, day TEXT NOT NULL, op TEXT NOT NULL, job_id INTEGER,
   account TEXT NOT NULL COLLATE NOCASE);
-CREATE INDEX IF NOT EXISTS requests_account ON requests(account, day);
-CREATE TABLE IF NOT EXISTS accounts (
-  username TEXT PRIMARY KEY COLLATE NOCASE, added_at TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
-  in_use INTEGER NOT NULL DEFAULT 0, down_at TEXT, down_reason TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS tweets (
   id INTEGER PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE, date TEXT NOT NULL, type TEXT NOT NULL,
   text TEXT NOT NULL, likes INTEGER NOT NULL DEFAULT 0, retweets INTEGER NOT NULL DEFAULT 0,
@@ -81,13 +91,13 @@ def today() -> str:
 
 
 class Database:
-    def __init__(self, path: Path | str, shown_as: str = ""):
+    def __init__(self, path: Path | str, shown_as: str = "", schema: str = RESEARCH):
         self.lock, self.file = threading.RLock(), shown_as or str(path)
         self.con = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self.con.row_factory = sqlite3.Row
         self.con.execute("PRAGMA journal_mode=WAL")
         self.con.execute("PRAGMA foreign_keys=ON")
-        self.con.executescript(SCHEMA)
+        self.con.executescript(schema)
 
     def close(self):
         with self.lock:

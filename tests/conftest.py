@@ -6,7 +6,6 @@ from x_panopticus.domain.labelling import Reply
 from x_panopticus.domain.errors import SessionUnavailable
 from x_panopticus.domain.model import Page, SessionInfo
 from x_panopticus.infrastructure.llm.keys import FileKeyStore
-from x_panopticus.infrastructure.sqlite.database import Database
 from x_panopticus.main import Container
 
 
@@ -107,11 +106,12 @@ class FakeModel:
 
 
 class World:
-    def __init__(self, db, folder, account="reader"):
+    def __init__(self, folder, account="reader"):
         self.x = FakeX()
         self.local, self.hosted = FakeModel(), FakeModel(local=False)
         self.keys = FileKeyStore(folder / "llm.json")
-        self.c = Container(db, self.x, self.x, self.keys, {"ollama": self.local, "claude": self.hosted})
+        self.c = Container(folder, self.x, self.x, self.keys, {"ollama": self.local, "claude": self.hosted})
+        self.e = self.c.environments.get(1)  # the environment the app comes with
         self.add_account(account)
         self.slept = []
         self.now = 0.0
@@ -127,7 +127,7 @@ class World:
         asyncio.run(self.c.accounts.add(name, "a" * 40, "b" * 160))
 
     def add(self, kind="search", queue=True, **params):
-        return self.c.job_service.create("job", kind, params, "study", "", queue)
+        return self.e.job_service.create("job", kind, params, "study", "", queue)
 
     def drain(self):
         async def go():
@@ -136,14 +136,14 @@ class World:
         asyncio.run(go())
 
     def job(self, id):
-        return self.c.jobs.get(id)
+        return self.e.jobs.get(id)
 
     def states(self, id):
-        return [x.state for x in self.c.jobs.steps(id)]
+        return [x.state for x in self.e.jobs.steps(id)]
 
 
 @pytest.fixture
 def world(tmp_path):
-    db = Database(tmp_path / "t.db")
-    yield World(db, tmp_path)
-    db.close()
+    world = World(tmp_path)
+    yield world
+    world.c.close()

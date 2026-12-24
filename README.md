@@ -42,6 +42,10 @@ The name comes from the panopticon, the prison where one guard could watch every
 
 ## What you can do
 
+### Keep each piece of research apart
+
+Work on more than one subject? Give each its own **environment**, with a name and a description, and switch between them next to the logo. Collections, posts, folders, networks, rubrics and labels never mix, and you can keep two environments open in two tabs. They share the X accounts and one queue, so the pace stays safe.
+
 ### Collect
 
 Search by words, accounts and dates; get the most liked posts of each month; or fetch a timeline, the replies to a post, or the list of accounts someone follows. You see every step before anything is sent, and you can pause and resume.
@@ -101,7 +105,7 @@ To stop the app, run `docker compose down`. Your data stays.
 
 ## Where things are kept
 
-Everything you collect is in the `data` folder, in a single SQLite file. The folders in the app organize that file from the inside: on the disk there is not one for each. To get separate files, open a folder in **Files** and export it. To back it up, stop the app and copy the folder. X cookies and API keys are kept somewhere else (a Docker volume), so you can share the data without sharing them. The app has no login and only answers on your own computer, so do not publish its port.
+Everything you collect is in the `data` folder, with one SQLite file for each environment (`panopticus.db` is the first). `app.db` holds what they share: the list of environments, the names of the X accounts, the settings. The folders in the app organize an environment from the inside: on the disk there is not one for each. To get separate files, open a folder in **Files** and export it. To back it up, stop the app and copy the folder. X cookies and API keys are kept somewhere else (a Docker volume), so you can share the data without sharing them. The app has no login and only answers on your own computer, so do not publish its port.
 
 ## Settings
 
@@ -121,7 +125,7 @@ Python, FastAPI and SQLite, with a plain JavaScript interface that needs no buil
 ```
 x_panopticus/
   domain/          entities and rules: query planning, rubrics, sampling, agreement, networks
-  application/     use cases (collecting, queue, folders, accounts, labelling, networks, archive) and ports
+  application/     use cases (environments, collecting, queue, folders, accounts, labelling, networks, archive) and ports
   infrastructure/  SQLite, the twscrape gateway, NetworkX, Ollama, Claude and OpenAI
   presentation/    HTTP API and the web interface
   main.py          wires the layers together

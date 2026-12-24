@@ -9,7 +9,8 @@ from ..domain.labelling import (
     EFFORTS, MAX_SAMPLE, AnswerRejected, LabellerStopped, LabelRun, Rubric, agreement, answer_schema, draw,
     estimate_tokens, post_prompt, read_answer, system_prompt)
 from ..domain.model import JobStatus
-from .ports import KeyStore, Labeller, LabelRepository, PostRepository
+from .ports import LabelRepository, PostRepository
+from .providers import Providers
 
 log = logging.getLogger(__name__)
 MAX_FAILURES_IN_A_ROW = 5
@@ -17,10 +18,14 @@ EXPECTED_ANSWER_TOKENS = 250  # the answer and a little thinking; only used for 
 
 
 class Labelling:
-    def __init__(self, labels: LabelRepository, posts: PostRepository, keys: KeyStore, providers: dict[str, Labeller]):
-        self.labels, self.posts, self.keys, self.providers = labels, posts, keys, providers
+    def __init__(self, labels: LabelRepository, posts: PostRepository, providers: Providers):
+        self.labels, self.posts, self.providers = labels, posts, providers
         self._tasks: dict[int, asyncio.Task] = {}
         self._closing = False
+
+    @property
+    def busy(self) -> bool:
+        return bool(self._tasks)
 
     async def stop(self):
         self._closing = True
@@ -28,34 +33,6 @@ class Labelling:
             task.cancel()
         await asyncio.gather(*self._tasks.values(), return_exceptions=True)
         self.labels.recover()
-
-    # providers
-
-    def provider(self, name: str) -> Labeller:
-        if name not in self.providers:
-            raise NotFound("provider_not_found", name)
-        return self.providers[name]
-
-    def overview(self) -> list[dict]:
-        """Which providers can be used. Keys are write-only: only whether there is one."""
-        return [{"id": name, "local": x.local, "ready": x.local or self.keys.has(name), "suggested": x.suggested,
-                 "url": self.keys.url(name) if x.local else None} for name, x in self.providers.items()]
-
-    async def models(self, name: str) -> list[dict]:
-        """Also the connection test: it costs nothing and fails when the key or address is wrong."""
-        provider = self.provider(name)
-        return [{"id": x, "price": provider.price(x)} for x in await provider.models()]
-
-    def set_key(self, name: str, key: str):
-        if self.provider(name).local or not (key := key.strip()) or not key.isascii() or any(x.isspace() for x in key):
-            raise DomainError("bad_key")
-        self.keys.set(name, key)
-
-    def set_url(self, name: str, url: str):
-        url = url.strip().rstrip("/")
-        if not self.provider(name).local or not url.startswith(("http://", "https://")):
-            raise DomainError("bad_url")
-        self.keys.set_url(name, url)
 
     # rubrics
 
@@ -87,7 +64,7 @@ class Labelling:
 
     def preview(self, rubric_id: int, provider: str, model: str, params: dict) -> dict:
         """What would be sent, before sending anything."""
-        rubric, labeller = self._rubric(rubric_id), self.provider(provider)
+        rubric, labeller = self._rubric(rubric_id), self.providers.get(provider)
         params = {**params, "seed": _seed(params)}
         ids, matching, groups = self._sample(params)
         system = system_prompt(rubric)
@@ -104,7 +81,7 @@ class Labelling:
 
     def create(self, name: str, rubric_id: int, provider: str, model: str, params: dict) -> int:
         rubric, model = self._rubric(rubric_id), model.strip()
-        self.provider(provider)
+        self.providers.get(provider)
         if not model:
             raise DomainError("no_model")
         if params.get("effort") not in EFFORTS:
@@ -128,7 +105,7 @@ class Labelling:
         run = self._run(run_id)
         reviewed = self.labels.reviews(run_id)
         blind = [(x["labels"], x["person"]) for x in reviewed if x["blind"]]
-        labeller = self.providers.get(run.provider)
+        labeller = self.providers.known.get(run.provider)
         return {"run": run, "system": system_prompt(run.rubric), "tally": self.labels.tally(run_id),
                 "agreement": agreement(run.rubric, blind), "not_blind": len(reviewed) - len(blind),
                 "cost": cost(labeller.price(run.model) if labeller else None, run.tokens_in, run.tokens_out)}
@@ -169,7 +146,7 @@ class Labelling:
         self.labels.delete_run(run_id)
 
     async def _work(self, run: LabelRun):
-        labeller = self.provider(run.provider)
+        labeller = self.providers.get(run.provider)
         system, schema = system_prompt(run.rubric), answer_schema(run.rubric)
         effort, show = run.params.get("effort", "low"), bool(run.params.get("show_author"))
         waiting, failures = iter(self.labels.pending(run.id)), 0

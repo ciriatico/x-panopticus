@@ -1,7 +1,8 @@
-import { api, h } from './dom.js';
+import { api, h, here } from './dom.js';
 import { has, moment, n, reason, t } from './i18n.js';
 import { halted, periods, rotunda, small } from './rotunda.js';
 import { duration, useTemplate } from './view_collect.js';
+import { called } from './view_environments.js';
 
 // Finished steps are the ordinary case in the table, so only the others get a square.
 const LOOK = { running: 'running', unverified: 'halted', not_found: 'halted', protected: 'halted' };
@@ -61,19 +62,21 @@ export async function view(root, { app, id }) {
   async function update(force) {
     const [state, jobs] = await Promise.all([app.refresh(), api('/jobs')]);
     const order = GROUPS.map(([title, test]) => [title, jobs.filter(test)]).filter(x => x[1].length), focus = id || order[0]?.[1][0].id;
-    const data = focus && await api(`/jobs/${focus}`), key = JSON.stringify([state.waiting_until, state.accounts.map(x => x.status), jobs, data]);
+    const data = focus && await api(`/jobs/${focus}`), key = JSON.stringify([state.waiting_until, state.running, state.accounts.map(x => x.status), jobs, data]);
     if (stopped || (key === last && !force)) return;
     last = key;
     const plan = data && await planned(data);
     if (stopped) return;
     if (!data) return root.replaceChildren(h('div', { class: 'blank' }, h('h1', {}, t('jobs_title')), h('p', { class: 'lead' }, t('jobs_empty')), h('a', { class: 'button main', href: '#/new' }, t('nav_new'))));
     const kept = ['.list', '.steps', '.log'].map(x => [x, root.querySelector(x)?.scrollTop || 0]);
-    root.replaceChildren(h('div', { class: `desk ${id ? 'opened' : ''}` }, list(order, data), one(data, state, plan)));
+    root.replaceChildren(h('div', { class: `desk ${id ? 'opened' : ''}` }, list(order, data, state), one(data, state, plan)));
     for (const [x, top] of kept) if (top) root.querySelector(x)?.scrollTo(0, top);
   }
 
-  function list(order, now) {
+  function list(order, now, state) {
+    const running = state.running, elsewhere = running && running.environment !== here && called(state.environments.find(x => x.id === running.environment));
     return h('section', { class: 'sheet list' }, h('div', { class: 'head' }, h('h2', {}, t('jobs_title')), h('a', { class: 'button', href: '#/new' }, t('nav_new'))),
+      elsewhere && order.some(([title]) => title === 's_queued') && h('p', { class: 'soft small busy' }, t('env_busy', elsewhere)),
       order.map(([title, jobs]) => h('div', {}, h('h3', {}, t(title), h('span', {}, n(jobs.length))),
         h('ul', {}, jobs.map(x => h('li', {}, h('a', { href: `#/jobs/${x.id}`, 'aria-current': x.id === now.id ? 'true' : null }, x.status !== 'draft' && small(x), h('span', {}, h('b', {}, x.name), h('span', { class: 'soft small' }, line(x)), x.status === 'done' && h('span', { class: 'finished small' }, tickMark(), finished(x))))))))));
   }

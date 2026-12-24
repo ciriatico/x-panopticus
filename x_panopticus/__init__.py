@@ -6,4 +6,4 @@ import os
 os.environ["TWS_TELEMETRY"] = "0"
 os.environ.setdefault("TWS_LOG_LEVEL", "WARNING")
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"

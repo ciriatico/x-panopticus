@@ -1,6 +1,6 @@
 [project]
 name = "x-panopticus"
-version = "0.1.1"
+version = "0.2.0"
 description = "A local web app that makes it simpler to search X and to organize and read what you collect."
 readme = "README.md"
 license = "MIT"

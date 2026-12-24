@@ -50,17 +50,17 @@ class Environments:
         out = []
         for x in self.book.all():
             space = self.get(x.id)
-            out.append({"id": x.id, "name": x.name, "created_at": x.created_at, "jobs": len(space.jobs.summaries()), **space.folders.stored()})
+            out.append({"id": x.id, "name": x.name, "description": x.description, "created_at": x.created_at, "jobs": len(space.jobs.summaries()), **space.folders.stored()})
         return out
 
-    def create(self, name: str) -> int:
-        info = self.book.add(self._free(name))
+    def create(self, name: str, description: str = "") -> int:
+        info = self.book.add(self._free(name), self._short(description))
         self.open[info.id] = self.assemble(info)
         return info.id
 
-    def rename(self, environment_id: int, name: str):
+    def describe(self, environment_id: int, name: str, description: str):
         self.get(environment_id)
-        self.book.rename(environment_id, self._free(name, environment_id))
+        self.book.describe(environment_id, self._free(name, environment_id), self._short(description))
 
     def delete(self, environment_id: int):
         """For good, with everything in it."""
@@ -72,6 +72,10 @@ class Environments:
         del self.open[environment_id]
         space.close()
         self.book.delete(environment_id)
+
+    @staticmethod
+    def _short(description: str) -> str:
+        return description.strip()[:2000]
 
     def _free(self, name: str, but: int = 0) -> str:
         name = name.strip()[:100]

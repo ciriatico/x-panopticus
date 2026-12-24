@@ -66,6 +66,7 @@ class EnvironmentInfo:
     name: str
     file: str
     created_at: str
+    description: str = ""
 
 
 @dataclass(frozen=True)

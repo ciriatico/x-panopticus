@@ -12,6 +12,8 @@ FIRST = "panopticus.db"  # the only file there was before environments existed
 def open_shared(folder: Path) -> Database:
     """What every environment uses. The first time, it is copied from the file that used to hold everything."""
     db = Database(folder / "app.db", schema=SHARED)
+    if "description" not in {x["name"] for x in db.all("PRAGMA table_info(environments)")}:
+        db.run("ALTER TABLE environments ADD COLUMN description TEXT NOT NULL DEFAULT ''")
     if (folder / FIRST).exists() and not db.one("SELECT 1 FROM environments"):
         db.run("ATTACH ? AS old", (str(folder / FIRST),))
         try:
@@ -34,14 +36,14 @@ class SqliteEnvironments:
     def all(self) -> list[EnvironmentInfo]:
         return [EnvironmentInfo(**x) for x in self.db.all("SELECT * FROM environments ORDER BY id")]
 
-    def add(self, name) -> EnvironmentInfo:
+    def add(self, name, description="") -> EnvironmentInfo:
         with self.db.tx() as con:
             file = self._new_file(name) if self.all() else FIRST
-            made = con.execute("INSERT INTO environments (name, file, created_at) VALUES (?,?,?)", (name, file, now())).lastrowid
+            made = con.execute("INSERT INTO environments (name, file, created_at, description) VALUES (?,?,?,?)", (name, file, now(), description)).lastrowid
         return next(x for x in self.all() if x.id == made)
 
-    def rename(self, environment_id, name):
-        self.db.run("UPDATE environments SET name=? WHERE id=?", (name, environment_id))
+    def describe(self, environment_id, name, description):
+        self.db.run("UPDATE environments SET name=?, description=? WHERE id=?", (name, description, environment_id))
 
     def delete(self, environment_id):
         info = next(x for x in self.all() if x.id == environment_id)

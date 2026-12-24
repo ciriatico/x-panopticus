@@ -9,7 +9,8 @@ from pathlib import Path
 # address must not open another environment.
 SHARED = """
 CREATE TABLE IF NOT EXISTS environments (
-  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, file TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL);
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, file TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS requests (at TEXT NOT NULL, day TEXT NOT NULL, op TEXT NOT NULL, account TEXT NOT NULL COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS requests_account ON requests(account, day);

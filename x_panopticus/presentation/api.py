@@ -53,6 +53,7 @@ class FolderIn(BaseModel):
 
 class EnvironmentIn(BaseModel):
     name: str
+    description: str = ""
 
 
 class NoteIn(BaseModel):
@@ -247,11 +248,11 @@ def create_api(c) -> FastAPI:
 
     @app.post("/api/environments")
     async def add_environment(body: EnvironmentIn):
-        return {"id": c.environments.create(body.name)}
+        return {"id": c.environments.create(body.name, body.description)}
 
     @app.patch("/api/environments/{environment}")
-    async def rename_environment(environment: int, body: EnvironmentIn):
-        c.environments.rename(environment, body.name)
+    async def change_environment(environment: int, body: EnvironmentIn):
+        c.environments.describe(environment, body.name, body.description)
         return {"ok": True}
 
     @app.delete("/api/environments/{environment}")

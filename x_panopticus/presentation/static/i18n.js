@@ -2,6 +2,9 @@ const TEXT = {
   // navigation
   nav_new: ['New collection', 'Nova coleta'], nav_jobs: ['Progress', 'Andamento'], nav_files: ['Files', 'Arquivos'], nav_read: ['Read', 'Ler'],
   environment: ['Environment', 'Ambiente'], env_title: ['Environments', 'Ambientes'], env_first: ['My research', 'Minha pesquisa'], env_new: ['New environment', 'Novo ambiente'], env_manage: ['Manage environments', 'Gerenciar ambientes'], env_ask: ['Name of the environment', 'Nome do ambiente'],
+  env_edit: ['Edit environment', 'Editar ambiente'], env_create: ['Create environment', 'Criar ambiente'], env_about: ['Description (optional)', 'Descrição (opcional)'], env_about_ph: ['The question, the period, who is involved…', 'A pergunta, o período, quem participa…'],
+  edit: ['Edit', 'Editar'],
+  cancel: ['Cancel', 'Cancelar'],
   env_intro: ['One for each piece of research. Collections, posts, folders, networks, rubrics and labels stay in their own environment and never mix.', 'Um para cada pesquisa. Coletas, posts, pastas, redes, rubricas e rótulos ficam no próprio ambiente e não se misturam.'],
   env_shared: ['X accounts, API keys, settings and the queue are the same for all of them: collections from different environments run one at a time.', 'As contas do X, as chaves de API, os ajustes e a fila são os mesmos para todos: coletas de ambientes diferentes rodam uma de cada vez.'],
   env_here: ['You are here', 'Você está aqui'], env_jobs: ['Collections', 'Coletas'], env_posts: ['Posts', 'Posts'], env_file: ['File', 'Arquivo'], env_actions: ['Actions', 'Ações'], env_deleted: ['{0} was deleted', '{0} foi apagado'], env_not_typed: ['The name does not match. Nothing was deleted.', 'O nome não confere. Nada foi apagado.'],

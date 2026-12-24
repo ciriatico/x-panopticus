@@ -326,11 +326,15 @@ def test_environments_from_the_menu(site, page):
     answers = []
     page.remove_listener("dialog", page.dialogs)
     page.on("dialog", lambda d: d.accept(answers.pop(0)))
-    answers.append("Buses")
-    page.get_by_role("button", name="Rename").click()
+    page.get_by_role("button", name="Edit").click()
+    page.get_by_label("Name of the environment").fill("Buses")
+    page.get_by_label("Description").fill("Free fares.\nSince 2023.")
+    page.get_by_role("button", name="Save").click()
     page.locator(".switch b", has_text="Buses").wait_for()
-    answers.append("COVID")
+    assert page.locator(".about").inner_text() == "Free fares.\nSince 2023." and page.locator("dialog").count() == 0
     page.get_by_role("button", name="New environment").click()
+    page.get_by_label("Name of the environment").fill("COVID")
+    page.get_by_role("button", name="Create environment").click()
     page.wait_for_url("**/?env=2#/jobs")
     page.locator(".switch b", has_text="COVID").wait_for()
     assert page.title() == "COVID · X Panopticus"

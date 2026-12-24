@@ -132,3 +132,20 @@ def test_data_from_before_environments_becomes_the_first_one(old_data):
         veteran = next(x for x in world.c.accounts.book.list() if x.username == "veteran")
         assert veteran.note == "mine" and veteran.in_use and veteran.requests_total == 2
         world.c.close()
+
+
+def test_description(client):
+    covid = client.post("/api/environments", json={"name": "COVID", "description": " Vaccines, 2021 "}).json()["id"]
+    assert named(client)["COVID"]["description"] == "Vaccines, 2021"
+    client.patch(f"/api/environments/{covid}", json={"name": "COVID", "description": "Vaccines\nand masks"})
+    assert named(client)["COVID"]["description"] == "Vaccines\nand masks" and named(client)[""]["description"] == ""
+
+
+def test_a_list_without_descriptions_gains_them(tmp_path):
+    con = sqlite3.connect(tmp_path / "app.db")
+    con.executescript("""CREATE TABLE environments (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, file TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL);
+        INSERT INTO environments VALUES (1, 'Mine', 'panopticus.db', '2026-01-01');""")
+    con.close()
+    world = World(tmp_path)
+    assert [(x.name, x.description) for x in world.c.environments.book.all()] == [("Mine", "")]
+    world.c.close()

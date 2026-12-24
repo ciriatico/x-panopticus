@@ -44,7 +44,7 @@ The name comes from the panopticon, the prison where one guard could watch every
 
 ### Keep each piece of research apart
 
-Work on more than one subject? Give each its own **environment** and switch between them next to the logo. Collections, posts, folders, networks, rubrics and labels never mix, and you can keep two environments open in two tabs. They share the X accounts and one queue, so the pace stays safe.
+Work on more than one subject? Give each its own **environment**, with a name and a description, and switch between them next to the logo. Collections, posts, folders, networks, rubrics and labels never mix, and you can keep two environments open in two tabs. They share the X accounts and one queue, so the pace stays safe.
 
 ### Collect
 

@@ -176,6 +176,9 @@ class SqliteJobs:
 
 class SqlitePosts:
     SORTS = {"newest": "t.date DESC, t.id DESC", "oldest": "t.date, t.id", "likes": "t.likes DESC, t.id DESC",
+             "likes_asc": "t.likes, t.id DESC", "reposts": "t.retweets DESC, t.id DESC", "reposts_asc": "t.retweets, t.id DESC",
+             "replies": "t.replies DESC, t.id DESC", "replies_asc": "t.replies, t.id DESC",
+             "account": "t.username COLLATE NOCASE, t.id DESC", "account_desc": "t.username COLLATE NOCASE DESC, t.id DESC",
              "collected": "t.first_seen DESC, t.id DESC"}
 
     def __init__(self, db: Database):

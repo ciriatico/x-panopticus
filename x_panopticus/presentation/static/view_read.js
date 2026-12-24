@@ -3,6 +3,9 @@ import { explain, locale, n, t } from './i18n.js';
 
 const FILTERS = ['text', 'author', 'since', 'until', 'min_likes', 'type', 'collection', 'starred', 'noted', 'job'];
 const PAGE = 30;
+// Each column with its two orders. The first click uses the first one, the next click the other.
+const COLUMNS = [['account_word', 'account', 'account_desc'], ['date', 'newest', 'oldest'], ['likes_word', 'likes', 'likes_asc'], ['reposts_word', 'reposts', 'reposts_asc'], ['replies_word', 'replies', 'replies_asc']];
+const UPWARD = ['account', 'oldest', 'likes_asc', 'reposts_asc', 'replies_asc'];
 
 const linked = text => text.split(/(https?:\/\/[^\s]+)/).map((x, i) => i % 2 ? h('a', { href: x, target: '_blank', rel: 'noreferrer noopener' }, x) : x);
 export const select = (label, value, options, onchange) => h('label', {}, t(label), h('select', { onchange: e => onchange(e.target.value) }, options.map(([v, name]) => h('option', { value: v, selected: String(value || '') === v }, name))));
@@ -83,7 +86,7 @@ export async function view(root, { app, params }) {
   const summary = h('div'), list = h('div'), more = h('div'), filters = h('aside', { class: 'filters' });
   const count = h('p', { class: 'soft', 'aria-live': 'polite' }), actions = h('div', { class: 'row' });
 
-  const change = values => { Object.assign(f, values); history.replaceState(null, '', `#/read?${query({ ...f, sort })}`); load(); };
+  const change = values => { Object.assign(f, values); history.replaceState(null, '', `#/read?${query({ ...f, sort })}`); return load(); };
   const typed = later(change);
   const input = (key, label, type = 'text', cls) => h('label', { class: cls }, t(label), h('input', { type, value: f[key], min: type === 'number' ? 0 : null, oninput: e => typed({ [key]: e.target.value }) }), key === 'text' && h('small', {}, t('search_hint')));
   const check = (key, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: Boolean(f[key]), onchange: e => change({ [key]: e.target.checked ? 'true' : '' }) }), t(label));
@@ -94,10 +97,17 @@ export async function view(root, { app, params }) {
       select('collection', f.collection, [['', t('any_folder')], ...facets.collections.map(x => [x.name, `${x.name} (${n(x.n)})`])], v => change({ collection: v })),
       input('since', 'since', 'date'), input('until', 'until', 'date'), input('min_likes', 'min_likes', 'number'),
       select('type', f.type, [['', t('any_type')], ...['own', 'original', 'reply', 'quote', 'retweet'].map(x => [x, t('t_' + x)])], v => change({ type: v })),
-      select('sort', sort, ['newest', 'oldest', 'likes', 'collected'].map(x => [x, t('o_' + x)]), v => { sort = v; change({}); }),
+      select('sort', sort, [...COLUMNS.slice(1), COLUMNS[0]].flatMap(x => x.slice(1)).concat('collected').map(x => [x, t('o_' + x)]), v => { sort = v; change({}); }),
       h('div', { class: 'row checks' }, check('starred', 'only_starred'), check('noted', 'only_noted'),
       f.job && h('span', { class: 'tag' }, t('from_job', f.job)),
       h('button', { class: 'link', onclick: () => { for (const x of FILTERS) f[x] = ''; change({}); drawFilters(); } }, t('clear'))));
+  }
+
+  function heading([word, first, second], i) {
+    const active = sort === first || sort === second, next = sort === first ? second : first, up = active && UPWARD.includes(sort);
+    return h('div', { class: i > 1 ? 'num' : null }, h('button', { class: `sort ${active ? 'on' : ''}`, 'data-sort': first, title: t('o_' + next), 'aria-label': t('sort_to', active ? `${t(word)}, ${t('o_' + sort).toLowerCase()}` : t(word), t('o_' + next).toLowerCase()),
+      onclick: async () => { sort = next; drawFilters(); await change({}); list.querySelector(`[data-sort="${first}"]`)?.focus({ preventScroll: true }); } },
+      t(word), h('svg', { viewBox: '0 0 10 14', 'aria-hidden': 'true' }, (!active || up) && h('path', { d: 'M5 0l5 6H0z' }), (!active || !up) && h('path', { d: 'M5 14l5-6H0z' }))));
   }
 
   async function page(mine) {
@@ -117,7 +127,7 @@ export async function view(root, { app, params }) {
       count.textContent = over.total === 1 ? t('post_1') : t('posts_n', n(over.total));
       actions.replaceChildren(importer, ...(over.total ? [h('a', { class: 'button', href: `#/label/new?${q}` }, t('label_these')), h('a', { class: 'button', href: `/api/export/posts.csv?${q}` }, t('export_csv')), h('a', { class: 'button', href: `/api/export/posts.jsonl?${q}` }, t('export_jsonl'))] : []));
       summary.replaceChildren(months(over.months, month => { const [y, m] = month.split('-').map(Number); change({ since: `${month}-01`, until: m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01` }); drawFilters(); }) || '');
-      list.replaceChildren(over.total ? h('div', { class: 'sheet posts' }, h('div', { class: 'entry top' }, ['post_word', 'date', 'likes_word', 'reposts_word', 'replies_word'].map((k, i) => h('div', { class: i > 1 ? 'num' : null }, t(k))))) : h('p', { class: 'soft' }, t('read_empty')));
+      list.replaceChildren(over.total ? h('div', { class: 'sheet posts' }, h('div', { class: 'entry top' }, COLUMNS.map(heading))) : h('p', { class: 'soft' }, t('read_empty')));
       more.replaceChildren();
       if (over.total) await page(mine);
     } catch (error) { toast(explain(error), true); }

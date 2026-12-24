@@ -253,3 +253,32 @@ def test_periods_go_around_the_tower(site, page):
     assert [x[0] for x in show(24, month)] == [f"Q{q} {y}" for y in (2023, 2024) for q in (1, 2, 3, 4)]
     assert [x[0] for x in show(48, month)] == ["2023", "2024", "2025", "2026"]
     assert show(1, month) is None
+
+
+def test_finished_collection_brought_from_elsewhere(site, page):
+    """Its posts came from a file, so it has results but no requests of its own."""
+    jobs = site.c.jobs
+    job = site.add(queue=False, mode="raw", queries="from:ada")
+    jobs.update_step(jobs.steps(job)[0].id, state="done", found=7, new=7)
+    jobs.set_status(job, "done")
+    page.goto(f"{site.url}/#/jobs")
+    page.locator(".list .finished .tick").wait_for()
+    assert "Done on" in page.locator(".list .finished").inner_text() and "Done on" in page.locator(".detail .tag").first.inner_text()
+    assert "requests" not in page.locator(".facts").inner_text() and page.locator(".facts").inner_text().startswith("7")
+    page.get_by_role("link", name="Read the posts").wait_for()
+
+
+def test_sort_by_clicking_a_column(site, page):
+    site.c.posts.save([make_post(1, "bob", likes=5), make_post(2, "ada", likes=50), make_post(3, "Cid", likes=20)], "q", "search")
+    page.goto(f"{site.url}/#/read")
+
+    def order(first):
+        page.locator(".post").first.filter(has_text=first).wait_for()
+        return [x.strip("@") for x in page.locator(".post .meta b").all_inner_texts()]
+
+    page.locator("[data-sort=likes]").click()
+    assert order("@ada") == ["ada", "Cid", "bob"] and page.get_by_label("Order").input_value() == "likes"
+    page.locator("[data-sort=likes]").click()
+    assert order("@bob") == ["bob", "Cid", "ada"] and "sort=likes_asc" in page.url
+    page.locator("[data-sort=account]").click()
+    assert order("@ada") == ["ada", "bob", "Cid"]

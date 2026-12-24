@@ -112,9 +112,21 @@ class SqliteJobs:
         rows = self.db.all(
             "SELECT j.*, count(s.id) steps, coalesce(sum(s.state IN ('done','empty','skipped','not_found','protected')), 0) finished,"
             " coalesce(sum(s.found), 0) found, coalesce(sum(s.new), 0) new,"
-            " (SELECT count(*) FROM requests r WHERE r.job_id = j.id) requests"
+            " (SELECT count(*) FROM requests r WHERE r.job_id = j.id) requests,"
+            " coalesce(max(s.kind <> 'following'), 0) has_posts"
             " FROM jobs j LEFT JOIN steps s ON s.job_id = j.id GROUP BY j.id ORDER BY j.id DESC")
         return [{**x, "params": json.loads(x["params"])} for x in rows]
+
+    def record(self, name, collection, steps: list[tuple[StepPlan, int, int]]) -> int:
+        with self.db.tx():
+            job_id = self.create(name, "import", {}, [x[0] for x in steps], collection, "", False)
+            for step, (_, found, new) in zip(self.steps(job_id), steps):
+                self.update_step(step.id, state=StepState.DONE, found=found, new=new)
+            self.set_status(job_id, JobStatus.DONE)
+        return job_id
+
+    def rename(self, job_id, name):
+        self.db.run("UPDATE jobs SET name=? WHERE id=?", (name, job_id))
 
     def next_queued(self) -> Job | None:
         row = self.db.one("SELECT id FROM jobs WHERE status='queued' ORDER BY queued_at, id LIMIT 1")
@@ -176,6 +188,9 @@ class SqliteJobs:
 
 class SqlitePosts:
     SORTS = {"newest": "t.date DESC, t.id DESC", "oldest": "t.date, t.id", "likes": "t.likes DESC, t.id DESC",
+             "likes_asc": "t.likes, t.id DESC", "reposts": "t.retweets DESC, t.id DESC", "reposts_asc": "t.retweets, t.id DESC",
+             "replies": "t.replies DESC, t.id DESC", "replies_asc": "t.replies, t.id DESC",
+             "account": "t.username COLLATE NOCASE, t.id DESC", "account_desc": "t.username COLLATE NOCASE DESC, t.id DESC",
              "collected": "t.first_seen DESC, t.id DESC"}
 
     def __init__(self, db: Database):
@@ -233,10 +248,13 @@ class SqlitePosts:
         if f.get("noted"):
             add("t.note <> ''")
         if f.get("collection"):
-            add("t.id IN (SELECT tweet_id FROM sources WHERE collection = ?)", f["collection"])
+            # Also what its collections reused from an earlier one, which is on record only under the first folder.
+            add("t.id IN (SELECT tweet_id FROM sources WHERE collection = ? UNION SELECT o.tweet_id FROM jobs j JOIN steps s ON s.job_id = j.id"
+                " JOIN sources o ON o.query = s.target AND o.origin = s.kind WHERE j.collection = ?)", f["collection"], f["collection"])
         if f.get("job"):
+            ids = [int(x) for x in str(f["job"]).split(",") if x]
             add("t.id IN (SELECT o.tweet_id FROM steps s JOIN sources o ON o.query = s.target AND o.origin = s.kind"
-                " WHERE s.job_id = ?)", f["job"])
+                f" WHERE s.job_id IN ({','.join('?' * len(ids))}))", *ids)
         return " AND ".join(where), args
 
     def _hydrate(self, row: dict) -> dict:

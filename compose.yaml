@@ -13,6 +13,8 @@ services:
       - ./data:/data
       - credentials:/credentials
     environment:
+      # How the Files screen names the file above, seen from this folder.
+      PANOPTICUS_DATA_SHOWN: data/panopticus.db
       # Decides when "today" starts for the daily request counter.
       TZ: ${TZ:-America/Sao_Paulo}
       # Where an Ollama running on this computer is seen from inside the container.

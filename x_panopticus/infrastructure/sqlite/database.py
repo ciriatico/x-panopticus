@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   collection TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL, queued_at TEXT, started_at TEXT, finished_at TEXT);
+CREATE TABLE IF NOT EXISTS folders (name TEXT PRIMARY KEY, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS steps (
   id INTEGER PRIMARY KEY, job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
   idx INTEGER NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, label TEXT NOT NULL,
@@ -80,8 +81,8 @@ def today() -> str:
 
 
 class Database:
-    def __init__(self, path: Path | str):
-        self.lock = threading.RLock()
+    def __init__(self, path: Path | str, shown_as: str = ""):
+        self.lock, self.file = threading.RLock(), shown_as or str(path)
         self.con = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self.con.row_factory = sqlite3.Row
         self.con.execute("PRAGMA journal_mode=WAL")

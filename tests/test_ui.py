@@ -1,5 +1,6 @@
 """The screens in a real browser, over a fake X. Needs `playwright install chromium-headless-shell`."""
 import asyncio
+import json
 import os
 import threading
 import time
@@ -115,8 +116,8 @@ def test_every_screen_in_portuguese_and_small(site, page):
     page.goto(f"{site.url}/#/settings")
     page.get_by_label("Language", exact=True).select_option("pt")
     page.get_by_role("heading", name="Ajustes").wait_for()
-    for route, title in {"new": "Nova coleta", "jobs": "Andamento", "read": "Ler", "graph": "Redes", "network": "Listas de seguidos", "label": "Rotular",
-                         "accounts": "Contas", "settings": "Ajustes", "help": "Dúvidas"}.items():
+    for route, title in {"new": "Nova coleta", "jobs": "Andamento", "files": "Todos os arquivos", "read": "Ler", "graph": "Redes", "network": "Listas de seguidos", "label": "Rotular",
+                         "accounts": "Contas", "settings": "Ajustes", "help": "FAQ"}.items():
         page.goto(f"{site.url}/#/{route}")
         page.get_by_role("heading", name=title, exact=True).wait_for()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), route
@@ -130,7 +131,7 @@ def test_every_screen_in_portuguese_and_small(site, page):
 
 def test_every_text_exists_in_both_languages(page):
     missing = page.evaluate("""async () => {
-      const files = ['app', 'rotunda', 'view_collect', 'view_jobs', 'view_read', 'view_accounts', 'view_label', 'view_graph'];
+      const files = ['app', 'rotunda', 'view_collect', 'view_jobs', 'view_files', 'view_read', 'view_accounts', 'view_label', 'view_graph'];
       const { has } = await import('/static/i18n.js');
       const text = (await Promise.all(files.map(f => fetch(`/static/${f}.js`).then(r => r.text())))).join('');
       return [...text.matchAll(/\\bt\\('([a-z_0-9]+)'[,)]/g)].map(m => m[1]).filter(k => !has(k));
@@ -253,3 +254,61 @@ def test_periods_go_around_the_tower(site, page):
     assert [x[0] for x in show(24, month)] == [f"Q{q} {y}" for y in (2023, 2024) for q in (1, 2, 3, 4)]
     assert [x[0] for x in show(48, month)] == ["2023", "2024", "2025", "2026"]
     assert show(1, month) is None
+
+
+def test_finished_collection_brought_from_elsewhere(site, page):
+    """Its posts came from a file, so it has results but no requests of its own."""
+    jobs = site.c.jobs
+    job = site.add(queue=False, mode="raw", queries="from:ada")
+    jobs.update_step(jobs.steps(job)[0].id, state="done", found=7, new=7)
+    jobs.set_status(job, "done")
+    page.goto(f"{site.url}/#/jobs")
+    page.locator(".list .finished .tick").wait_for()
+    assert "Done on" in page.locator(".list .finished").inner_text() and "Done on" in page.locator(".detail .tag").first.inner_text()
+    assert "requests" not in page.locator(".facts").inner_text() and page.locator(".facts").inner_text().startswith("7")
+    page.get_by_role("link", name="Read the posts").wait_for()
+
+
+def test_sort_by_clicking_a_column(site, page):
+    site.c.posts.save([make_post(1, "bob", likes=5), make_post(2, "ada", likes=50), make_post(3, "Cid", likes=20)], "q", "search")
+    page.goto(f"{site.url}/#/read")
+
+    def order(first):
+        page.locator(".post").first.filter(has_text=first).wait_for()
+        return [x.strip("@") for x in page.locator(".post .meta b").all_inner_texts()]
+
+    page.locator("[data-sort=likes]").click()
+    assert order("@ada") == ["ada", "Cid", "bob"] and page.get_by_label("Order").input_value() == "likes"
+    page.locator("[data-sort=likes]").click()
+    assert order("@bob") == ["bob", "Cid", "ada"] and "sort=likes_asc" in page.url
+    page.locator("[data-sort=account]").click()
+    assert order("@ada") == ["ada", "bob", "Cid"]
+
+
+def test_put_collections_in_folders_and_label_one(site, page):
+    for name, ids in (("One", (1, 2)), ("Two", (3,)), ("Three", (4, 5, 6))):
+        site.c.archive.load([json.dumps(make_post(i, busca=name)) for i in ids], name, "Imports")
+    page.goto(f"{site.url}/#/files")
+    page.get_by_text("Where it is stored").wait_for()
+    site.c.folders.create("Thesis")
+    page.reload()
+    page.get_by_label("One", exact=True).check()
+    page.get_by_label("Two", exact=True).check()
+    page.get_by_text("2 collections chosen").wait_for()
+    shot(page, "files-1")
+    page.get_by_label("Move to").select_option("Thesis")
+    page.get_by_text("Moved to Thesis").wait_for()
+    page.locator(".list").get_by_text("Thesis").click()
+    page.get_by_role("heading", name="Thesis").wait_for()
+    page.get_by_text("2 collections, 3 posts").first.wait_for()
+    assert page.locator(".files tbody tr").count() == 2
+    shot(page, "files-2")
+    page.get_by_label("Two", exact=True).check()
+    site.c.labelling.save_rubric({"name": "r", "categories": [{"name": "a", "definition": "x"}, {"name": "b", "definition": "y"}]})
+    page.get_by_role("link", name="Label a sample").click()
+    page.get_by_text("1 collection chosen").wait_for()
+    assert page.get_by_role("checkbox", name="Two").is_checked() and not page.get_by_role("checkbox", name="One").is_checked()
+    page.locator(".pick .folder", has_text="Thesis").locator("input").check()
+    page.get_by_text("2 collections chosen").wait_for()
+    assert page.get_by_role("checkbox", name="One").is_checked() and not page.get_by_role("checkbox", name="Three").is_checked()
+    shot(page, "files-3")

@@ -87,12 +87,34 @@ async function rubric(root, { app, params }) {
 
 // a new run
 
+/** Which collections the sample comes from. A folder's box stands for everything in it. */
+function sources(jobs, f, changed) {
+  const chosen = new Set(f.job.split(',').filter(Boolean).map(Number)), names = [...new Set(jobs.map(x => x.collection))].sort((a, b) => !a - !b || a.localeCompare(b)), redraw = [];
+  const summary = h('p', { class: 'small', 'aria-live': 'polite' });
+  const update = () => { f.job = [...chosen].sort((a, b) => a - b).join(','); redraw.forEach(x => x()); };
+  const box = (state, set) => { const el = h('input', { type: 'checkbox', onchange: e => { set(e.target.checked); update(); changed(); } }); redraw.push(() => { [el.checked, el.indeterminate] = state(); }); return el; };
+  redraw.push(() => { summary.textContent = chosen.size ? t(chosen.size === 1 ? 'picked_1' : 'picked_n', n(chosen.size)) : f.collection ? t('in_folder', f.collection) : t('from_all'); });
+  const put = (x, on) => on ? chosen.add(x.id) : chosen.delete(x.id);
+  const el = h('fieldset', { class: 'sources' }, h('legend', {}, t('from_where')), summary, jobs.length > 0 && h('div', { class: 'pick', tabindex: 0 }, names.map(name => {
+    const inside = jobs.filter(x => x.collection === name), some = () => inside.filter(x => chosen.has(x.id)).length;
+    return h('div', {}, h('label', { class: 'check folder' }, box(() => [some() === inside.length, some() > 0 && some() < inside.length], on => inside.forEach(x => put(x, on))), h('b', {}, name || t('no_folder'))),
+      inside.map(x => h('label', { class: 'check' }, box(() => [chosen.has(x.id), false], on => put(x, on)), h('span', {}, x.name), h('span', { class: 'soft small' }, n(x.found)))));
+  })));
+  update();
+  return el;
+}
+
 async function create(root, { app, params }) {
-  const [rubrics, providers, facets, runs] = await Promise.all([api('/rubrics'), api('/llm'), api('/facets'), api('/labels')]);
+  const [rubrics, providers, facets, runs, { folders }] = await Promise.all([api('/rubrics'), api('/llm'), api('/facets'), api('/labels'), api('/folders')]);
   if (!rubrics.length) return void root.replaceChildren(back(), h('h1', {}, t('lb_new')), h('p', { class: 'soft' }, t('rubrics_empty')), h('a', { class: 'button', href: '#/label/rubric' }, t('rubric_new')));
   const origin = runs.find(x => String(x.id) === params.get('same_as'));
   const f = Object.fromEntries(FILTERS.map(x => [x, params.get(x) || '']));
   if (!origin && !f.type) f.type = 'own';
+  const finished = facets.jobs.filter(x => x.status === 'done' || f.job.split(',').includes(String(x.id)));
+  if (f.collection && !f.job) {  // a whole folder is the same as all its collections, unless it has posts from none
+    const inside = finished.filter(x => x.collection === f.collection);
+    if (inside.length && !folders.find(x => x.name === f.collection)?.loose) { f.job = inside.map(x => x.id).join(','); f.collection = ''; }
+  }
   const first = origin && rubrics.find(x => x.name === origin.rubric.name);
   const state = { name: '', rubric: (first || rubrics[0]).id, provider: (providers.find(x => x.ready && !x.local) || providers.find(x => x.ready) || providers[0]).id, model: '' };
   const sample = { size: 100, split: '', seed: '', show_author: origin?.params.show_author || false, effort: 'low' };
@@ -144,11 +166,11 @@ async function create(root, { app, params }) {
     h('div', { class: 'stack' },
       h('section', { class: 'sheet stack' }, h('h2', {}, t('rubric')), select('rubric', state.rubric, rubrics.map(x => [String(x.id), x.name]), v => { state.rubric = v; preview(); })),
       h('section', { class: 'sheet stack' }, h('h2', {}, t('sample')), origin ? h('p', {}, t('same_sample', origin.name)) : [
+        sources(finished, f, () => preview()),
         h('div', { class: 'fields' }, pick('author', 'author', [['', t('anyone')], ...(f.author && !facets.authors.some(x => x.username === f.author) ? [[f.author, f.author]] : []), ...facets.authors.map(x => [x.username, `${x.username} (${n(x.n)})`])]),
-          pick('collection', 'collection', [['', t('any_folder')], ...facets.collections.map(x => [x.name, `${x.name} (${n(x.n)})`])]),
           input('since', 'since', 'date'), input('until', 'until', 'date'), input('text', 'search_text', 'search'), input('min_likes', 'min_likes', 'number', f, { min: 0 }),
           pick('type', 'type', [['', t('any_type')], ...['own', 'original', 'reply', 'quote', 'retweet'].map(x => [x, t('t_' + x)])])),
-        ['starred', 'noted'].filter(x => f[x]).map(x => h('span', { class: 'tag' }, t('only_' + x))), f.job && h('span', { class: 'tag' }, t('from_job', f.job)),
+        ['starred', 'noted'].filter(x => f[x]).map(x => h('span', { class: 'tag' }, t('only_' + x))),
         h('div', { class: 'fields' }, input('size', 'sample_size', 'number', sample, { min: 1, max: 5000, required: true }), pick('split', 'sample_split', ['', 'author', 'year', 'month'].map(x => [x, t('per_' + (x || 'none'))]), sample),
           h('label', {}, t('seed'), seed, h('small', {}, t('seed_h'))))]),
       h('section', { class: 'sheet stack' }, h('h2', {}, t('model')), h('div', { class: 'fields' }, select('provider', state.provider, providers.map(x => [x.id, named(x.id)]), useProvider), h('label', {}, t('model'), model, models),
@@ -165,6 +187,7 @@ async function create(root, { app, params }) {
 
 async function run(root, { app, id }) {
   const f = { show: 'unreviewed', label: '' };
+  const { jobs } = await api('/facets');
   let blind = localStorage.getItem('blind') !== 'no', last = '', stopped = false, timer, turn = 0, offset = 0, data;
   const top = h('div', { class: 'stack' }), list = h('div'), more = h('div'), count = h('p', { class: 'soft small', 'aria-live': 'polite' }), warning = h('p', { class: 'warn small' }), controls = h('div', { class: 'filters' });
 
@@ -189,7 +212,8 @@ async function run(root, { app, id }) {
   }
 
   const method = x => {
-    const p = x.params, used = Object.entries(p.filters || {}).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join(', ');
+    const called = v => String(v).split(',').map(i => jobs.find(y => String(y.id) === i)?.name || `#${i}`).join('; ');
+    const p = x.params, used = Object.entries(p.filters || {}).filter(([, v]) => v).map(([k, v]) => k === 'job' ? `${t('job_word').toLowerCase()}=${called(v)}` : `${k}=${v}`).join(', ');
     return p.same_as ? t('method_same', p.same_as) : t('method_text', n(x.counts.total), n(p.matching), used || '–', t('per_' + (p.split || 'none')), p.seed);
   };
 

@@ -1,0 +1,78 @@
+/* X Panopticus: brand tokens. Fonts are local, nothing comes from the network. */
+@font-face { font-family: "Barlow Condensed"; src: url("./fonts/barlow-condensed-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("./fonts/barlow-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("./fonts/barlow-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Barlow"; src: url("./fonts/barlow-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+
+:root {
+  color-scheme: light;
+  --red: #9d3640;
+  --red-ink: #ffffff;
+  --red-text: #9d3640;
+  --side: #ffffff;
+  --side-active: #e6e8ec;
+  --ground: #f0f1f3;
+  --surface: #ffffff;
+  --ink: #16181d;
+  --ink-muted: #565c68;
+  --line: #d5d8de;
+  --control: #838a96;
+  --wait: #c9cdd4;
+  --stop: #bfd5ee;
+  --stop-text: #16181d;
+  --button: #16181d;
+  --button-text: #ffffff;
+  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --font-sans: "Barlow", system-ui, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-10: 40px;
+  --radius-sm: 4px;
+  --radius-none: 0px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --red: #b84a56;
+  --red-ink: #ffffff;
+  --red-text: #dfa3ad;
+  --side: #1a1d23;
+  --side-active: #2c313a;
+  --ground: #111317;
+  --surface: #1a1d23;
+  --ink: #eceef1;
+  --ink-muted: #a7aeba;
+  --line: #30353e;
+  --control: #727a87;
+  --wait: #3a404a;
+  --stop: #bfd5ee;
+  --stop-text: #16181d;
+  --button: #eceef1;
+  --button-text: #16181d;
+}
+
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --red: #b84a56;
+  --red-ink: #ffffff;
+  --red-text: #dfa3ad;
+  --side: #1a1d23;
+  --side-active: #2c313a;
+  --ground: #111317;
+  --surface: #1a1d23;
+  --ink: #eceef1;
+  --ink-muted: #a7aeba;
+  --line: #30353e;
+  --control: #727a87;
+  --wait: #3a404a;
+  --stop: #bfd5ee;
+  --stop-text: #16181d;
+  --button: #eceef1;
+  --button-text: #16181d;
+}
+}

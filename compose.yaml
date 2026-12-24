@@ -1,0 +1,31 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        UID: ${UID:-1000}
+    image: x-panopticus
+    init: true
+    ports:
+      # Loopback only: the app has no login, so it must not be reachable from the network.
+      - "127.0.0.1:${PORT:-8787}:8787"
+    volumes:
+      - ./data:/data
+      - credentials:/credentials
+    environment:
+      # Decides when "today" starts for the daily request counter.
+      TZ: ${TZ:-America/Sao_Paulo}
+      # Where an Ollama running on this computer is seen from inside the container.
+      PANOPTICUS_OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /home/app
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  credentials:

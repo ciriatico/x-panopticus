@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Collected data and credentials never go to git
+data/*
+!data/.gitkeep
+*.db
+*.db-*
+*.jsonl
+*.csv
+*.gexf
+.env

@@ -1,8 +1,8 @@
-import { api, h, query, toast } from './dom.js';
+import { api, at, h, query, toast } from './dom.js';
 import { locale, moment, n, t } from './i18n.js';
 import { tag } from './view_jobs.js';
 
-const size = bytes => { const mb = bytes / 1e6; return mb < 1000 ? `${Math.max(.1, mb).toLocaleString(locale(), { maximumFractionDigits: mb < 10 ? 1 : 0 })} MB` : `${(mb / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} GB`; };
+export const size = bytes => { const mb = bytes / 1e6; return mb < 1000 ? `${Math.max(.1, mb).toLocaleString(locale(), { maximumFractionDigits: mb < 10 ? 1 : 0 })} MB` : `${(mb / 1000).toLocaleString(locale(), { maximumFractionDigits: 1 })} GB`; };
 export const address = folder => `#/files?folder=${encodeURIComponent(folder)}`;
 
 /** Folders on the left, the collections of one of them on the right, and where it all is on the disk. */
@@ -77,7 +77,7 @@ export async function view(root, { app, params }) {
           if (!to || to === open || (data.folders.some(x => x.name === to) && !confirm(t('sure_join', to)))) return;
           app.attempt(async () => { const done = await send('', { name: open, to }, 'PATCH'); app.go(address(done.name)); }, e.target);
         } }, t('rename')),
-        buttons && [h('a', { class: 'button', href: `/api/export/posts.csv?${q}` }, t('export_csv')), h('a', { class: 'button', href: `/api/export/posts.jsonl?${q}` }, t('export_jsonl')), h('a', { class: 'button main', href: `#/read?${q}` }, t('read_posts'))])),
+        buttons && [h('a', { class: 'button', href: at(`/export/posts.csv?${q}`) }, t('export_csv')), h('a', { class: 'button', href: at(`/export/posts.jsonl?${q}`) }, t('export_jsonl')), h('a', { class: 'button main', href: `#/read?${q}` }, t('read_posts'))])),
     shown.length ? table(shown) : h('p', { class: 'soft' }, t('folder_empty')),
     here?.loose > 0 && h('p', { class: 'soft small' }, t('files_loose', n(here.loose))));
   }

@@ -5,16 +5,16 @@ from pathlib import Path
 PROJECT = Path(__file__).resolve().parents[2]
 
 
-def data_file() -> Path:
+def data_folder() -> Path:
     """Collected data. Inside the project by default, and ignored by git."""
     folder = Path(os.environ.get("PANOPTICUS_DATA", PROJECT / "data")).expanduser()
     folder.mkdir(parents=True, exist_ok=True)
-    return folder / "panopticus.db"
+    return folder
 
 
-def shown_data_file() -> str:
-    """The same file as the person finds it. Inside a container the real path would mean nothing to them."""
-    return os.environ.get("PANOPTICUS_DATA_SHOWN") or str(data_file())
+def shown_data_folder() -> str:
+    """The same folder as the person finds it. Inside a container the real path would mean nothing to them."""
+    return os.environ.get("PANOPTICUS_DATA_SHOWN") or str(data_folder())
 
 
 def credentials_file(name: str = "session.db") -> Path:

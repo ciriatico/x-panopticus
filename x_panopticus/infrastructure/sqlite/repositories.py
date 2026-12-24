@@ -56,8 +56,8 @@ class SqliteRequestLog:
     def __init__(self, db: Database):
         self.db = db
 
-    def record(self, op: str, job_id: int | None, account: str):
-        self.db.run("INSERT INTO requests VALUES (?,?,?,?,?)", (now(), today(), op, job_id, account))
+    def record(self, op: str, account: str):
+        self.db.run("INSERT INTO requests (at, day, op, account) VALUES (?,?,?,?)", (now(), today(), op, account))
 
     def today(self, account: str) -> int:
         return self.db.one("SELECT count(*) n FROM requests WHERE account=? AND day=?", (account, today()))["n"]
@@ -127,6 +127,9 @@ class SqliteJobs:
 
     def rename(self, job_id, name):
         self.db.run("UPDATE jobs SET name=? WHERE id=?", (name, job_id))
+
+    def count_request(self, job_id, op, account):
+        self.db.run("INSERT INTO requests (at, day, op, job_id, account) VALUES (?,?,?,?,?)", (now(), today(), op, job_id, account))
 
     def next_queued(self) -> Job | None:
         row = self.db.one("SELECT id FROM jobs WHERE status='queued' ORDER BY queued_at, id LIMIT 1")

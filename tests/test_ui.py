@@ -12,7 +12,6 @@ sync_api = pytest.importorskip("playwright.sync_api")
 import uvicorn  # noqa: E402
 from conftest import World, make_post, make_profile  # noqa: E402
 
-from x_panopticus.infrastructure.sqlite.database import Database  # noqa: E402
 from x_panopticus.presentation.api import create_api  # noqa: E402
 
 SHOTS = os.environ.get("SHOTS")
@@ -20,7 +19,7 @@ SHOTS = os.environ.get("SHOTS")
 
 @pytest.fixture
 def site(tmp_path):
-    world = World(Database(tmp_path / "ui.db"), tmp_path)
+    world = World(tmp_path)
     world.add_account("spare")
     world.c.accounts.lock = asyncio.Lock()
     server = uvicorn.Server(uvicorn.Config(create_api(world.c), port=0, log_level="error"))
@@ -46,7 +45,8 @@ def page(site):
         problems = []
         page.on("pageerror", lambda e: problems.append(str(e)))
         page.on("console", lambda m: problems.append(m.text) if m.type == "error" and "status of 4" not in m.text else None)
-        page.on("dialog", lambda d: d.accept())
+        page.dialogs = lambda d: d.accept()
+        page.on("dialog", page.dialogs)
         page.goto(f"{site.url}/#/new")
         yield page
         browser.close()
@@ -140,7 +140,7 @@ def test_every_text_exists_in_both_languages(page):
 
 
 def test_label_a_sample_and_review_it(site, page):
-    site.c.posts.save([make_post(100 + i, text=f"an attack on someone {i}" if i % 2 else f"good <i>morning</i> {i}") for i in range(12)], "q", "search")
+    site.e.posts.save([make_post(100 + i, text=f"an attack on someone {i}" if i % 2 else f"good <i>morning</i> {i}") for i in range(12)], "q", "search")
     page.get_by_role("link", name="Label", exact=True).click()
     page.get_by_role("link", name="New rubric").click()
     page.get_by_label("Rubric name").fill("Hostility")
@@ -186,7 +186,7 @@ def test_label_a_sample_and_review_it(site, page):
 def test_networks(site, page):
     people = {x: i for i, x in enumerate(["ada", "bob", "eve", "star", "odd"], 1)}
     for source, targets in {"ada": ["bob", "star"], "bob": ["ada", "star", "odd"], "eve": ["star", "ada"]}.items():
-        site.c.network.save_follows(source, [make_profile(people[x], x) for x in targets])
+        site.e.network.save_follows(source, [make_profile(people[x], x) for x in targets])
     page.get_by_role("link", name="Networks").click()
     page.get_by_text("3 accounts, 3 ties").wait_for()
     page.get_by_role("button", name="Followed in common").click()
@@ -208,7 +208,7 @@ def test_networks(site, page):
 def test_groups_are_suggested_then_painted_by_hand(site, page):
     names = ["a1", "a2", "a3", "b1", "b2", "b3"]
     for x in names:
-        site.c.network.save_follows(x, [make_profile(names.index(y) + 1, y) for y in names if y != x and (y[0] == x[0] or (x, y) == ("a1", "b1"))])
+        site.e.network.save_follows(x, [make_profile(names.index(y) + 1, y) for y in names if y != x and (y[0] == x[0] or (x, y) == ("a1", "b1"))])
     page.goto(f"{site.url}/#/graph")
     page.get_by_text("6 accounts, 13 ties").wait_for()
     page.get_by_role("combobox", name="Algorithm").select_option("leiden")
@@ -231,7 +231,7 @@ def test_groups_are_suggested_then_painted_by_hand(site, page):
     page.reload()
     page.get_by_role("combobox", name="Colour by").select_option(label="My groups 1")
     page.get_by_text("4 accounts, 1 decided by you").wait_for()
-    assert site.c.networks.groupings.list()[0]["groups"][0]["name"] == "Alphas"
+    assert site.e.networks.groupings.list()[0]["groups"][0]["name"] == "Alphas"
 
 
 def test_theme_is_remembered(site, page):
@@ -258,7 +258,7 @@ def test_periods_go_around_the_tower(site, page):
 
 def test_finished_collection_brought_from_elsewhere(site, page):
     """Its posts came from a file, so it has results but no requests of its own."""
-    jobs = site.c.jobs
+    jobs = site.e.jobs
     job = site.add(queue=False, mode="raw", queries="from:ada")
     jobs.update_step(jobs.steps(job)[0].id, state="done", found=7, new=7)
     jobs.set_status(job, "done")
@@ -270,7 +270,7 @@ def test_finished_collection_brought_from_elsewhere(site, page):
 
 
 def test_sort_by_clicking_a_column(site, page):
-    site.c.posts.save([make_post(1, "bob", likes=5), make_post(2, "ada", likes=50), make_post(3, "Cid", likes=20)], "q", "search")
+    site.e.posts.save([make_post(1, "bob", likes=5), make_post(2, "ada", likes=50), make_post(3, "Cid", likes=20)], "q", "search")
     page.goto(f"{site.url}/#/read")
 
     def order(first):
@@ -287,10 +287,10 @@ def test_sort_by_clicking_a_column(site, page):
 
 def test_put_collections_in_folders_and_label_one(site, page):
     for name, ids in (("One", (1, 2)), ("Two", (3,)), ("Three", (4, 5, 6))):
-        site.c.archive.load([json.dumps(make_post(i, busca=name)) for i in ids], name, "Imports")
+        site.e.archive.load([json.dumps(make_post(i, busca=name)) for i in ids], name, "Imports")
     page.goto(f"{site.url}/#/files")
     page.get_by_text("Where it is stored").wait_for()
-    site.c.folders.create("Thesis")
+    site.e.folders.create("Thesis")
     page.reload()
     page.get_by_label("One", exact=True).check()
     page.get_by_label("Two", exact=True).check()
@@ -304,7 +304,7 @@ def test_put_collections_in_folders_and_label_one(site, page):
     assert page.locator(".files tbody tr").count() == 2
     shot(page, "files-2")
     page.get_by_label("Two", exact=True).check()
-    site.c.labelling.save_rubric({"name": "r", "categories": [{"name": "a", "definition": "x"}, {"name": "b", "definition": "y"}]})
+    site.e.labelling.save_rubric({"name": "r", "categories": [{"name": "a", "definition": "x"}, {"name": "b", "definition": "y"}]})
     page.get_by_role("link", name="Label a sample").click()
     page.get_by_text("1 collection chosen").wait_for()
     assert page.get_by_role("checkbox", name="Two").is_checked() and not page.get_by_role("checkbox", name="One").is_checked()
@@ -312,3 +312,49 @@ def test_put_collections_in_folders_and_label_one(site, page):
     page.get_by_text("2 collections chosen").wait_for()
     assert page.get_by_role("checkbox", name="One").is_checked() and not page.get_by_role("checkbox", name="Three").is_checked()
     shot(page, "files-3")
+
+
+def test_environments_from_the_menu(site, page):
+    site.e.posts.save([make_post(i, text="about buses") for i in range(1, 4)], "q", "search")
+    page.goto(f"{site.url}/#/read")
+    page.get_by_text("3 posts", exact=True).wait_for()
+    assert "env=1" in page.url
+    page.locator(".switch summary").click()
+    page.get_by_role("link", name="Manage environments").click()
+    page.get_by_role("heading", name="Environments").wait_for()
+    assert page.get_by_role("button", name="Delete").count() == 0  # the only one stays
+    answers = []
+    page.remove_listener("dialog", page.dialogs)
+    page.on("dialog", lambda d: d.accept(answers.pop(0)))
+    answers.append("Buses")
+    page.get_by_role("button", name="Rename").click()
+    page.locator(".switch b", has_text="Buses").wait_for()
+    answers.append("COVID")
+    page.get_by_role("button", name="New environment").click()
+    page.wait_for_url("**/?env=2#/jobs")
+    page.locator(".switch b", has_text="COVID").wait_for()
+    assert page.title() == "COVID · X Panopticus"
+    page.get_by_role("link", name="Read", exact=True).click()
+    page.get_by_text("0 posts", exact=True).wait_for()
+    shot(page, "10-environment")
+    page.locator(".switch summary").click()
+    page.get_by_role("link", name="Buses").click()  # the same screen, in the other environment
+    page.get_by_text("3 posts", exact=True).wait_for()
+    assert page.url.endswith("/?env=1#/read")
+    page.keyboard.press("Escape")
+    with page.expect_download() as download:
+        page.get_by_role("link", name="CSV").click()
+    assert "about buses" in Path(download.value.path()).read_text()
+    page.goto(f"{site.url}/?env=1#/environments")
+    page.locator(".environments").wait_for()
+    shot(page, "11-environments")
+    answers.append("covid?")
+    page.get_by_role("button", name="Delete").nth(1).click()
+    page.get_by_text("The name does not match").wait_for()
+    answers.append("COVID")
+    page.get_by_role("button", name="Delete").nth(1).click()
+    page.get_by_text("COVID was deleted").wait_for()
+    assert page.locator(".environments tbody tr").count() == 1
+    page.goto(f"{site.url}/?env=2#/read")  # an old address falls back to one that exists
+    page.get_by_text("3 posts", exact=True).wait_for()
+    assert "env=1" in page.url

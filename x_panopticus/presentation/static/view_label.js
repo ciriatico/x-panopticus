@@ -1,4 +1,4 @@
-import { api, h, query, toast } from './dom.js';
+import { api, at, h, query, toast } from './dom.js';
 import { has, moment, n, reason, t } from './i18n.js';
 import { halted } from './rotunda.js';
 import { later, postBody, select } from './view_read.js';
@@ -205,7 +205,7 @@ async function run(root, { app, id }) {
     const open = Boolean(top.querySelector('details[open]'));
     top.replaceChildren(...[back(), h('div', { class: 'head' }, h('div', {}, h('h1', {}, x.name), h('div', { class: 'row' }, h('span', { class: `tag ${halted(x) ? 'halted' : x.status}` }, t('s_' + x.status)), h('span', { class: 'soft small' }, `${x.rubric.name}, ${named(x.provider)}, ${x.model}`)), why(x)),
       h('div', { class: 'row' }, (x.status === 'paused' || x.status === 'draft' || (x.status === 'done' && c.failed > 0)) && h('button', { class: 'main', onclick: act('POST', '/start') }, t(x.status === 'done' ? 'retry_failed' : 'resume')), x.status === 'running' && h('button', { onclick: act('POST', '/pause') }, t('pause')),
-        h('a', { class: 'button', href: `/api/export/labels-${id}.csv` }, t('export_csv')), h('a', { class: 'button', href: `#/label/new?same_as=${id}` }, t('other_model')),
+        h('a', { class: 'button', href: at(`/export/labels-${id}.csv`) }, t('export_csv')), h('a', { class: 'button', href: `#/label/new?same_as=${id}` }, t('other_model')),
         x.status !== 'running' && h('button', { onclick: e => confirm(t('sure_run')) && act('DELETE')(e) }, t('remove')))),
     sized(h('div', {}, bar(c), h('div', { class: 'facts' }, [[`${n(c.done)}/${n(c.total)}`, 'answered'], [n(c.failed), 'failed'], [n(c.reviewed), 'reviewed'], [n(x.tokens_in + x.tokens_out), 'tokens']].map(([v, k]) => h('div', {}, h('b', {}, v), t(k))), data.cost !== null && h('div', {}, h('b', {}, money(data.cost)), t('spent'))))),
     table(), h('details', { open }, h('summary', {}, t('method')), h('p', { class: 'small' }, method(x)), h('pre', {}, data.system))]);

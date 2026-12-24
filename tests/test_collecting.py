@@ -9,11 +9,11 @@ def test_collects_pages_paces_and_counts(world):
     world.x.pages["from:ada"] = [[make_post(10), make_post(11)], [make_post(11), make_post(12)]]
     job = world.add(mode="raw", queries="from:ada")
     world.drain()
-    step = world.c.jobs.steps(job)[0]
+    step = world.e.jobs.steps(job)[0]
     assert (world.job(job).status, step.state, step.found, step.new, step.pages) == ("done", "done", 3, 3, 2)
     assert world.slept == [90, 20]  # control search first, then a step pause, then a page pause
     assert world.c.requests.today("reader") == 3
-    found = world.c.posts.page({"job": job}, "newest", 10, 0)["items"]
+    found = world.e.posts.page({"job": job}, "newest", 10, 0)["items"]
     assert {x["id"] for x in found} == {10, 11, 12} and found[0]["sources"][0]["collection"] == "study"
 
 
@@ -44,7 +44,7 @@ def test_foreign_author_stops_and_is_not_saved(world):
     world.x.pages["from:ada"] = [[make_post(10, "mallory")]]
     job = world.add(mode="raw", queries="from:ada")
     world.drain()
-    assert world.job(job).reason == "foreign_author" and world.c.posts.overview({})["total"] == 0
+    assert world.job(job).reason == "foreign_author" and world.e.posts.overview({})["total"] == 0
 
 
 def test_stops_on_rate_limit_and_resumes_from_the_same_place(world):
@@ -56,12 +56,12 @@ def test_stops_on_rate_limit_and_resumes_from_the_same_place(world):
     world.x.fail_after, world.x.sent = None, []
 
     async def resume():
-        world.c.scheduler.enqueue(job)
+        world.e.queue.enqueue(job)
         await world.c.scheduler.run_next()
 
     asyncio.run(resume())
     assert world.x.sent == ["news", "from:ada#2"]
-    assert world.c.jobs.steps(job)[0].found == 3 and world.job(job).status == "done"
+    assert world.e.jobs.steps(job)[0].found == 3 and world.job(job).status == "done"
 
 
 def test_daily_cap_pauses_and_continues_next_day(world):
@@ -88,8 +88,8 @@ def test_closed_window_is_not_searched_twice(world):
     world.x.sent = []
     again = world.add(mode="raw", queries=query)
     world.drain()
-    assert world.x.sent == [] and world.c.jobs.steps(again)[0].found == 1
-    assert world.c.posts.overview({"job": again})["total"] == 1
+    assert world.x.sent == [] and world.e.jobs.steps(again)[0].found == 1
+    assert world.e.posts.overview({"job": again})["total"] == 1
 
 
 def test_most_liked_goes_down_only_while_needed(world):
@@ -115,12 +115,12 @@ def test_following_protected_missing_and_incomplete(world):
     assert world.states(job) == ["protected", "not_found", "pending"] and world.job(job).reason == "incomplete"
 
     async def resume():
-        world.c.scheduler.enqueue(job)
+        world.e.queue.enqueue(job)
         await world.c.scheduler.run_next()
 
     asyncio.run(resume())  # still short the second time: accepted, with a warning in the log
     assert world.job(job).status == "done"
-    assert world.c.network.page({"source": "ada"}, 10, 0)["total"] == 2
+    assert world.e.network.page({"source": "ada"}, 10, 0)["total"] == 2
 
 
 def test_single_posts_and_replies(world):
@@ -129,7 +129,7 @@ def test_single_posts_and_replies(world):
     a, b = world.add("tweets", tweets="50,51"), world.add("replies", tweets="60")
     world.drain()
     assert world.states(a) == ["done", "not_found"] and world.states(b) == ["done"]
-    assert world.c.posts.page({"job": b}, "newest", 5, 0)["items"][0]["type"] == "reply"
+    assert world.e.posts.page({"job": b}, "newest", 5, 0)["items"][0]["type"] == "reply"
 
 
 def test_pausing_a_running_job_keeps_what_was_collected(world):
@@ -138,14 +138,14 @@ def test_pausing_a_running_job_keeps_what_was_collected(world):
 
     async def go():
         run = asyncio.create_task(world.c.scheduler.run_next())
-        while world.c.posts.overview({})["total"] < 3:
+        while world.e.posts.overview({})["total"] < 3:
             await asyncio.sleep(0)
-        world.c.scheduler.pause(job)
+        world.e.queue.pause(job)
         await run
 
     asyncio.run(go())
     assert (world.job(job).status, world.job(job).reason) == ("paused", "user")
-    step = world.c.jobs.steps(job)[0]
+    step = world.e.jobs.steps(job)[0]
     assert step.state == "pending" and step.cursor == str(step.found) and world.c.settings.hold() == ""
 
 
@@ -158,6 +158,6 @@ def test_nothing_starts_without_an_account(world):
 
 def test_restart_recovers_a_running_job(world):
     job = world.add(mode="raw", queries="from:ada")
-    world.c.jobs.set_status(job, "running")
-    world.c.jobs.recover()
+    world.e.jobs.set_status(job, "running")
+    world.e.jobs.recover()
     assert (world.job(job).status, world.job(job).reason) == ("paused", "restart")

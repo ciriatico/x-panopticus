@@ -12,9 +12,27 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
+// Which environment this tab is in. It is in the address, so each tab can be in a different one.
+export let here = Number(new URLSearchParams(location.search).get('env') || localStorage.getItem('env')) || 0;
+let settled = false;
+/** Checks the environment against the ones that exist, and writes it down. */
+export function settle(ids) {
+  if (!ids.includes(here)) {
+    if (settled) return location.replace(`/?env=${ids[0]}#/jobs`);  // it was deleted while this tab was open
+    here = ids[0];
+  }
+  if (settled) return;
+  settled = true;
+  localStorage.setItem('env', here);
+  if (new URLSearchParams(location.search).get('env') !== String(here)) history.replaceState(null, '', `/?env=${here}${location.hash}`);
+}
+const SHARED = /^\/(state|settings|accounts|environments|queue|llm)\b/;
+/** The address of something in the API. What is not shared belongs to the environment of this tab. */
+export const at = path => '/api' + (SHARED.test(path) ? '' : `/environments/${here}`) + path;
+
 export async function api(path, method = 'GET', body) {
   const raw = body instanceof Blob;
-  const response = await fetch('/api' + path, {
+  const response = await fetch(at(path), {
     method, headers: { 'x-panopticus': '1', ...(body && !raw ? { 'content-type': 'application/json' } : {}) },
     body: body && !raw ? JSON.stringify(body) : body,
   });

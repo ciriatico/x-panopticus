@@ -11,7 +11,7 @@ class Pacer:
     def __init__(self, settings: SettingsRepository, requests: RequestLog, account: Callable[[], str], sleep=asyncio.sleep, clock=time.monotonic):
         self.settings, self.requests, self.account = settings, requests, account
         self.sleep, self.clock = sleep, clock
-        self.job_id: int | None = None
+        self.tally: Callable[[str, str], None] | None = None  # the running job keeps its own count
         self.waiting_until: float | None = None  # wall clock, for the UI
         self._last: float | None = None
         self._between_steps = False
@@ -38,4 +38,7 @@ class Pacer:
         self._between_steps = False
         self._last = self.clock()
         # Counted before it is sent: a request that fails still reached X.
-        self.requests.record(op, self.job_id, self.account())
+        account = self.account()
+        self.requests.record(op, account)
+        if self.tally:
+            self.tally(op, account)

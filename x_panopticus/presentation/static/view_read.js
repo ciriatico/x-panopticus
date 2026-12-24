@@ -1,4 +1,4 @@
-import { api, h, query, toast } from './dom.js';
+import { api, at, h, query, toast } from './dom.js';
 import { explain, locale, n, t } from './i18n.js';
 
 const FILTERS = ['text', 'author', 'since', 'until', 'min_likes', 'type', 'collection', 'starred', 'noted', 'job'];
@@ -131,7 +131,7 @@ export async function view(root, { app, params }) {
       const over = await api(`/posts/overview?${q}`);
       if (mine !== turn) return;
       count.textContent = over.total === 1 ? t('post_1') : t('posts_n', n(over.total));
-      actions.replaceChildren(importer, ...(over.total ? [h('a', { class: 'button', href: `#/label/new?${q}` }, t('label_these')), h('a', { class: 'button', href: `/api/export/posts.csv?${q}` }, t('export_csv')), h('a', { class: 'button', href: `/api/export/posts.jsonl?${q}` }, t('export_jsonl'))] : []));
+      actions.replaceChildren(importer, ...(over.total ? [h('a', { class: 'button', href: `#/label/new?${q}` }, t('label_these')), h('a', { class: 'button', href: at(`/export/posts.csv?${q}`) }, t('export_csv')), h('a', { class: 'button', href: at(`/export/posts.jsonl?${q}`) }, t('export_jsonl'))] : []));
       summary.replaceChildren(months(over.months, month => { const [y, m] = month.split('-').map(Number); change({ since: `${month}-01`, until: m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01` }); drawFilters(); }) || '');
       list.replaceChildren(over.total ? h('div', { class: 'sheet posts' }, h('div', { class: 'entry top' }, COLUMNS.map(heading))) : h('p', { class: 'soft' }, t('read_empty')));
       more.replaceChildren();
@@ -158,7 +158,7 @@ export async function network(root, { app, params }) {
   async function load(reset) {
     const mine = ++turn;
     if (reset) offset = 0;
-    link.href = `/api/export/follows.csv?${query(f)}`;
+    link.href = at(`/export/follows.csv?${query(f)}`);
     const { items, total } = await api(`/follows?${query({ ...f, offset, limit: 50 })}`);
     if (mine !== turn) return;
     if (reset) body.replaceChildren();

@@ -17,7 +17,6 @@ import uvicorn  # noqa: E402
 from conftest import World, make_post, make_profile  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-from x_panopticus.infrastructure.sqlite.database import Database  # noqa: E402
 from x_panopticus.presentation.api import create_api  # noqa: E402
 
 TEXTS = [
@@ -52,20 +51,20 @@ def fill(world):
     for camp in CAMPS:
         for name in camp:
             follows = [x for x in PEOPLE if x != name and dice.random() < (.62 if x in camp else .1)]
-            world.c.network.save_follows(name, [make_profile(PEOPLE.index(x) + 1, x) for x in follows])
+            world.e.network.save_follows(name, [make_profile(PEOPLE.index(x) + 1, x) for x in follows])
     world.add_account("research_b")
     world.add_account("research_c")
     asyncio.run(world.c.accounts.use("research_a"))
     world.c.accounts.lock = asyncio.Lock()
-    first = world.c.job_service.create("Free fares in 2025", "search", {"mode": "build", "any_words": "free fares", "since": "2025-01-01", "until": "2026-01-01", "split": "month"}, "free fares", "", True)
-    world.c.job_service.create("@circular_line, latest posts", "timeline", {"accounts": "circular_line"}, "free fares", "", True)
-    world.c.job_service.create("Who the bus pages follow", "following", {"accounts": "garage_gazette, bus_map"}, "", "", True)
+    first = world.e.job_service.create("Free fares in 2025", "search", {"mode": "build", "any_words": "free fares", "since": "2025-01-01", "until": "2026-01-01", "split": "month"}, "free fares", "", True)
+    world.e.job_service.create("@circular_line, latest posts", "timeline", {"accounts": "circular_line"}, "free fares", "", True)
+    world.e.job_service.create("Who the bus pages follow", "following", {"accounts": "garage_gazette, bus_map"}, "", "", True)
     return first
 
 
 def main(folder, language):
     with tempfile.TemporaryDirectory() as temporary:
-        world = World(Database(Path(temporary) / "demo.db"), Path(temporary), account="research_a")
+        world = World(Path(temporary), account="research_a")
         first = fill(world)
         quick = world.c.pacer.sleep
 

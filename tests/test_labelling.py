@@ -73,36 +73,36 @@ def test_agreement():
 
 @pytest.fixture
 def client(world):
-    world.c.posts.save([make_post(i, "ada" if i % 3 else "bob", f"an attack {i}" if i % 2 else f"calm {i}", date=f"202{i % 3}-01-08 12:00:00+00:00") for i in range(1, 31)], "q", "search")
-    world.c.posts.save([make_post(99, text="RT @x: attack", retweetedTweet=make_post(98))], "q", "search")
+    world.e.posts.save([make_post(i, "ada" if i % 3 else "bob", f"an attack {i}" if i % 2 else f"calm {i}", date=f"202{i % 3}-01-08 12:00:00+00:00") for i in range(1, 31)], "q", "search")
+    world.e.posts.save([make_post(99, text="RT @x: attack", retweetedTweet=make_post(98))], "q", "search")
     with TestClient(create_api(world.c), base_url="http://localhost:8787", headers={"x-panopticus": "1"}) as c:
         c.world = world
-        c.rubric = c.post("/api/rubrics", json=RUBRIC).json()["id"]
+        c.rubric = c.post("/api/environments/1/rubrics", json=RUBRIC).json()["id"]
         yield c
 
 
 def begin(client, provider="ollama", **params):
-    return client.post("/api/labels", json={"rubric": client.rubric, "provider": provider, "model": "fake-1", "params": {"size": 10, "seed": 5, "filters": {"type": "own"}, **params}}).json()["id"]
+    return client.post("/api/environments/1/labels", json={"rubric": client.rubric, "provider": provider, "model": "fake-1", "params": {"size": 10, "seed": 5, "filters": {"type": "own"}, **params}}).json()["id"]
 
 
 def finished(client, run):
     import time
     for _ in range(200):
-        if (out := client.get(f"/api/labels/{run}").json())["run"]["status"] != "running":
+        if (out := client.get(f"/api/environments/1/labels/{run}").json())["run"]["status"] != "running":
             return out
         time.sleep(.02)
     raise AssertionError("still running")
 
 
 def items(client, run, **params):
-    return client.get(f"/api/labels/{run}/items", params={"limit": 100, **params}).json()
+    return client.get(f"/api/environments/1/labels/{run}/items", params={"limit": 100, **params}).json()
 
 
 def test_preview_sends_nothing(client):
     body = {"rubric": client.rubric, "provider": "claude", "model": "m", "params": {"size": 12, "split": "author", "filters": {"type": "own"}}}
-    out = client.post("/api/labels/preview", json=body).json()
+    out = client.post("/api/environments/1/labels/preview", json=body).json()
     assert (out["matching"], out["size"], out["groups"]) == (30, 12, {"ada": 6, "bob": 6}) and out["cost"] > 0 and "insults" in out["system"]
-    assert client.world.hosted.seen == [] and client.get("/api/labels").json() == []
+    assert client.world.hosted.seen == [] and client.get("/api/environments/1/labels").json() == []
 
 
 def test_run_review_and_export(client):
@@ -113,29 +113,29 @@ def test_run_review_and_export(client):
     page = items(client, run)["items"]
     hit = next(x for x in page if x["labels"])
     miss = next(x for x in page if not x["labels"])
-    url = f"/api/labels/{run}/items/"
+    url = f"/api/environments/1/labels/{run}/items/"
     client.put(url + hit["post"]["id"], json={"labels": ["attack"], "note": "clear", "blind": True})
     client.put(url + miss["post"]["id"], json={"labels": ["defence"], "blind": False})
     assert client.put(url + miss["post"]["id"], json={"labels": ["nope"]}).json()["code"] == "bad_labels"
-    out = client.get(f"/api/labels/{run}").json()
+    out = client.get(f"/api/environments/1/labels/{run}").json()
     assert out["agreement"]["n"] == 1 and out["not_blind"] == 1
     assert [x["post"]["id"] for x in items(client, run, show="disagree")["items"]] == [miss["post"]["id"]] and items(client, run, show="unreviewed")["total"] == 8
-    rows = list(csv.DictReader(io.StringIO(client.get(f"/api/export/labels-{run}.csv").content.decode("utf-8-sig"))))
+    rows = list(csv.DictReader(io.StringIO(client.get(f"/api/environments/1/export/labels-{run}.csv").content.decode("utf-8-sig"))))
     row = next(x for x in rows if x["id"] == hit["post"]["id"])
     assert len(rows) == 10 and (row["model_labels"], row["person_labels"], row["person_note"], row["model"]) == ("attack", "attack", "clear", "fake-1")
     # another model over the same posts keeps the human decisions
     second = begin(client, "claude", same_as=run)
     assert finished(client, second)["run"]["counts"]["reviewed"] == 2
     assert [x["post"]["id"] for x in items(client, second)["items"]] == [x["post"]["id"] for x in page]
-    client.delete(f"/api/labels/{run}")
-    assert client.get(f"/api/labels/{run}").status_code == 404 and client.get("/api/posts/overview").json()["total"] == 31
+    client.delete(f"/api/environments/1/labels/{run}")
+    assert client.get(f"/api/environments/1/labels/{run}").status_code == 404 and client.get("/api/environments/1/posts/overview").json()["total"] == 31
 
 
 def test_editing_a_rubric_does_not_change_past_runs(client):
     run = begin(client)
     finished(client, run)
-    client.put(f"/api/rubrics/{client.rubric}", json={**RUBRIC, "name": "New", "categories": [{"name": "other"}]})
-    assert client.get(f"/api/labels/{run}").json()["run"]["rubric"]["name"] == "Hostility"
+    client.put(f"/api/environments/1/rubrics/{client.rubric}", json={**RUBRIC, "name": "New", "categories": [{"name": "other"}]})
+    assert client.get(f"/api/environments/1/labels/{run}").json()["run"]["rubric"]["name"] == "Hostility"
 
 
 def test_a_bad_answer_marks_the_post_and_can_be_retried(client):
@@ -144,7 +144,7 @@ def test_a_bad_answer_marks_the_post_and_can_be_retried(client):
     out = finished(client, run)
     assert out["run"]["status"] == "done" and out["run"]["counts"]["failed"] == 1 and out["run"]["tokens_in"] == 2950
     client.world.local.wrong = {}
-    client.post(f"/api/labels/{run}/start")
+    client.post(f"/api/environments/1/labels/{run}/start")
     assert finished(client, run)["run"]["counts"]["done"] == 30 and len(client.world.local.seen) == 31
 
 
@@ -154,18 +154,18 @@ def test_a_dead_provider_pauses_and_resuming_continues(client):
     out = finished(client, run)
     assert (out["run"]["status"], out["run"]["reason"]) == ("paused", "llm_rate") and out["run"]["counts"]["failed"] == 0
     client.world.local.wrong = {"calm": AnswerRejected("bad_answer"), "attack": AnswerRejected("bad_answer")}
-    client.post(f"/api/labels/{run}/start")
+    client.post(f"/api/environments/1/labels/{run}/start")
     assert finished(client, run)["run"]["reason"] == "too_many_failures"
     client.world.local.wrong = {}
-    client.post(f"/api/labels/{run}/start")
+    client.post(f"/api/environments/1/labels/{run}/start")
     assert finished(client, run)["run"]["counts"]["done"] == 10
 
 
 def test_pause_keeps_answers(client):
     client.world.local.delay = .05
     run = begin(client, size=30)
-    assert client.delete(f"/api/labels/{run}").json()["code"] == "pause_first"
-    client.post(f"/api/labels/{run}/pause")
+    assert client.delete(f"/api/environments/1/labels/{run}").json()["code"] == "pause_first"
+    client.post(f"/api/environments/1/labels/{run}/pause")
     out = finished(client, run)
     assert (out["run"]["status"], out["run"]["reason"]) == ("paused", "user") and out["run"]["counts"]["done"] < 30
 

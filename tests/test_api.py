@@ -23,7 +23,7 @@ def lines(*items):
 
 
 def load(client, *items, **params):
-    return client.post("/api/import", params=params, content=lines(*items)).json()
+    return client.post("/api/environments/1/import", params=params, content=lines(*items)).json()
 
 
 def test_other_sites_cannot_reach_the_app(client):
@@ -44,14 +44,14 @@ def test_import_from_the_old_scripts_search_and_export(client):
                make_post(11, "bob", text="nada =1+1", resposta_a="99"), {"broken": 1},
                {"id": 5, "username": "eve", "followers": 9, "seguido_por": "ada", "coletado_em": "2026-12-01"}, name="old.jsonl", collection="buses")
     assert out == {"read": 4, "posts": 2, "new_posts": 2, "follows": 1, "skipped": 1}
-    found = client.get("/api/posts", params={"text": "onibus gratis ja"}).json()["items"]
+    found = client.get("/api/environments/1/posts", params={"text": "onibus gratis ja"}).json()["items"]
     assert [x["id"] for x in found] == ["2000000000000000003"] and found[0]["sources"][0]["query"] == "from:ada"
-    assert client.get("/api/posts/overview", params={"collection": "buses"}).json()["total"] == 2
-    client.patch("/api/posts/11", json={"starred": True, "note": "read again"})
-    rows = list(csv.DictReader(io.StringIO(client.get("/api/export/posts.csv").content.decode("utf-8-sig"))))
+    assert client.get("/api/environments/1/posts/overview", params={"collection": "buses"}).json()["total"] == 2
+    client.patch("/api/environments/1/posts/11", json={"starred": True, "note": "read again"})
+    rows = list(csv.DictReader(io.StringIO(client.get("/api/environments/1/export/posts.csv").content.decode("utf-8-sig"))))
     assert rows[1]["url"] == "https://x.com/ada/status/2000000000000000003" or rows[0]["url"].endswith("2000000000000000003")
-    assert client.get("/api/follows", params={"source": "ada"}).json()["items"][0]["username"] == "eve"
-    assert client.get("/api/export/follows.csv").text.splitlines()[1].startswith("ada,eve,5")
+    assert client.get("/api/environments/1/follows", params={"source": "ada"}).json()["items"][0]["username"] == "eve"
+    assert client.get("/api/environments/1/export/follows.csv").text.splitlines()[1].startswith("ada,eve,5")
 
 
 def test_jsonl_round_trip_keeps_marks_and_origins(client, tmp_path):
@@ -59,8 +59,8 @@ def test_jsonl_round_trip_keeps_marks_and_origins(client, tmp_path):
     from x_panopticus.infrastructure.sqlite.repositories import SqliteJobs, SqliteNetwork, SqlitePosts
     from x_panopticus.application.archive import Archive
     load(client, make_post(11, query="q1"), name="a", collection="c1")
-    client.patch("/api/posts/11", json={"starred": True, "note": "n"})
-    exported = client.get("/api/export/posts.jsonl").content
+    client.patch("/api/environments/1/posts/11", json={"starred": True, "note": "n"})
+    exported = client.get("/api/environments/1/export/posts.jsonl").content
     other = Database(tmp_path / "other.db")
     posts = SqlitePosts(other)
     Archive(posts, SqliteNetwork(other), None, SqliteJobs(other)).load(exported.splitlines(), "x")
@@ -72,18 +72,18 @@ def test_jsonl_round_trip_keeps_marks_and_origins(client, tmp_path):
 
 @pytest.mark.parametrize("text", ['"', "a OR", "OR", "(", "x* -y NEAR(", "col:x", "'; DROP"])
 def test_any_search_text_is_safe(client, text):
-    assert client.get("/api/posts", params={"text": text}).status_code == 200
+    assert client.get("/api/environments/1/posts", params={"text": text}).status_code == 200
 
 
 def test_jobs_through_the_api(client):
     body = {"kind": "search", "params": {"accounts": "ada"}, "name": "one"}
-    assert client.post("/api/plan", json=body).json()["steps"][0]["label"] == "from:ada"
-    job = client.post("/api/jobs", json=body).json()["id"]
-    assert client.get(f"/api/jobs/{job}").json()["status"] == "draft"
-    assert client.post("/api/plan", json={"kind": "search", "params": {}}).json()["code"] == "empty_query"
-    assert client.post(f"/api/jobs/{job}/pause").status_code == 409
-    client.delete(f"/api/jobs/{job}")
-    assert client.get(f"/api/jobs/{job}").status_code == 404
+    assert client.post("/api/environments/1/plan", json=body).json()["steps"][0]["label"] == "from:ada"
+    job = client.post("/api/environments/1/jobs", json=body).json()["id"]
+    assert client.get(f"/api/environments/1/jobs/{job}").json()["status"] == "draft"
+    assert client.post("/api/environments/1/plan", json={"kind": "search", "params": {}}).json()["code"] == "empty_query"
+    assert client.post(f"/api/environments/1/jobs/{job}/pause").status_code == 409
+    client.delete(f"/api/environments/1/jobs/{job}")
+    assert client.get(f"/api/environments/1/jobs/{job}").status_code == 404
 
 
 def test_settings_are_clamped(client):

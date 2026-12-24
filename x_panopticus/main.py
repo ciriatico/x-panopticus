@@ -1,48 +1,86 @@
 """Composition root: the only place that knows every layer."""
 import os
-from dataclasses import dataclass, field
+from pathlib import Path
 
 from .application.accounts import Accounts
 from .application.archive import Archive
 from .application.collector import Collector
+from .application.environments import Environments
 from .application.folders import Folders
 from .application.jobs import JobService
 from .application.labelling import Labelling
 from .application.networks import Networks
 from .application.pacing import Pacer
 from .application.ports import KeyStore, Labeller, SessionStore, XGateway
-from .application.scheduler import Scheduler
+from .application.providers import Providers
+from .application.scheduler import Queue, Scheduler
+from .domain.model import EnvironmentInfo
 from .infrastructure.graph import NetworkxEngine
-from .infrastructure.paths import credentials_file, data_file, shown_data_file
+from .infrastructure.paths import credentials_file, data_folder, shown_data_folder
 from .infrastructure.sqlite.database import Database
+from .infrastructure.sqlite.environments import SqliteEnvironments, open_shared
 from .infrastructure.sqlite.folders import SqliteFolders
 from .infrastructure.sqlite.labels import SqliteLabels
 from .infrastructure.sqlite.repositories import (
     SqliteAccounts, SqliteGroupings, SqliteJobs, SqliteNetwork, SqlitePosts, SqliteRequestLog, SqliteSettings)
 
 
-@dataclass
-class Container:
-    db: Database
-    x: XGateway
-    sessions: SessionStore
-    keys: KeyStore | None = None
-    providers: dict[str, Labeller] = field(default_factory=dict)
+class Workspace:
+    """One environment: its own file, and the use cases over it."""
 
-    def __post_init__(self):
-        self.settings, self.requests = SqliteSettings(self.db), SqliteRequestLog(self.db)
-        self.jobs, self.posts, self.network = SqliteJobs(self.db), SqlitePosts(self.db), SqliteNetwork(self.db)
-        self.labels = SqliteLabels(self.db, self.posts)
-        self.accounts = Accounts(SqliteAccounts(self.db), self.sessions, self.x, self.jobs, self.settings)
-        self.pacer = Pacer(self.settings, self.requests, self.accounts.speaking_as)
-        self.x.use_gate(self.pacer.gate)
-        self.collector = Collector(self.x, self.jobs, self.posts, self.network, self.settings, self.pacer)
-        self.scheduler = Scheduler(self.collector, self.jobs, self.settings, self.accounts, self.pacer)
-        self.job_service = JobService(self.jobs, self.settings)
+    def __init__(self, db: Database, shared: "Container"):
+        self.db = db
+        self.jobs, self.posts, self.network = SqliteJobs(db), SqlitePosts(db), SqliteNetwork(db)
+        self.labels = SqliteLabels(db, self.posts)
+        self.collector = Collector(shared.x, self.jobs, self.posts, self.network, shared.settings, shared.pacer)
+        self.queue = Queue(self.jobs, self.collector, shared.scheduler)
+        self.job_service = JobService(self.jobs, shared.settings)
         self.archive = Archive(self.posts, self.network, self.labels, self.jobs)
-        self.folders = Folders(SqliteFolders(self.db), self.jobs)
-        self.networks = Networks(self.network, self.posts, SqliteGroupings(self.db), NetworkxEngine())
-        self.labelling = Labelling(self.labels, self.posts, self.keys, self.providers)
+        self.folders = Folders(SqliteFolders(db), self.jobs)
+        self.networks = Networks(self.network, self.posts, SqliteGroupings(db), NetworkxEngine())
+        self.labelling = Labelling(self.labels, self.posts, shared.providers)
+
+    def close(self):
+        self.db.close()
+
+
+class Container:
+    """What every environment shares, and the environments."""
+
+    def __init__(self, folder: Path, x: XGateway, sessions: SessionStore, keys: KeyStore, providers: dict[str, Labeller], shown_as: str = ""):
+        self.folder, self.shown, self.x = folder, shown_as or str(folder), x
+        self.db = open_shared(folder)
+        self.settings, self.requests = SqliteSettings(self.db), SqliteRequestLog(self.db)
+        self.accounts = Accounts(SqliteAccounts(self.db), sessions, x, self._requeue, self.settings)
+        self.pacer = Pacer(self.settings, self.requests, self.accounts.speaking_as)
+        x.use_gate(self.pacer.gate)
+        self.scheduler = Scheduler(lambda: self.environments.queues(), self.settings, self.accounts, self.pacer)
+        self.providers = Providers(keys, providers)
+        self.environments = Environments(SqliteEnvironments(self.db, folder), self._open)
+
+    def _open(self, info: EnvironmentInfo) -> Workspace:
+        return Workspace(Database(self.folder / info.file, f"{self.shown}/{info.file}"), self)
+
+    def _requeue(self, reason: str):
+        for queue in self.environments.queues():
+            queue.jobs.requeue(reason)
+
+    def start(self):
+        """Must be called inside the event loop."""
+        for space in self.environments.open.values():
+            space.labels.recover()
+        self.scheduler.start()
+
+    async def stop(self):
+        for space in self.environments.open.values():
+            await space.labelling.stop()
+        await self.scheduler.stop()
+        self.close()
+
+    def close(self):
+        for space in self.environments.open.values():
+            space.close()
+        self.db.close()
 
 
 def build():
@@ -56,7 +94,7 @@ def build():
     gateway = TwscrapeGateway(credentials_file())
     keys = FileKeyStore(credentials_file("llm.json"))
     providers = {x.name: x for x in (Ollama(keys), Claude(keys), OpenAI(keys))}
-    return create_api(Container(Database(data_file(), shown_data_file()), gateway, gateway, keys, providers))
+    return create_api(Container(data_folder(), gateway, gateway, keys, providers, shown_data_folder()))
 
 
 def run():

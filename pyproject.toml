@@ -3,6 +3,7 @@ name = "x-panopticus"
 version = "0.1.0"
 description = "A local web app that makes it simpler to search X and to organize and read what you collect."
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
   "twscrape==0.21.1",
@@ -22,7 +23,7 @@ dev = ["pytest>=8", "playwright>=1.50"]
 x-panopticus = "x_panopticus.main:run"
 
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]

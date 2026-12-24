@@ -20,7 +20,7 @@ a { color: var(--red-text); text-underline-offset: 3px; } a:hover { color: var(-
 .links { flex: 1; display: flex; justify-content: space-between; align-self: stretch; } nav { display: flex; gap: 32px; }
 nav a { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 17px; font-weight: 600; white-space: nowrap; color: var(--ink-muted); text-decoration: none; }
 nav a:hover, nav a[aria-current] { color: var(--ink); } nav a[aria-current]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 3px; background: var(--ink); }
-.extra { gap: 28px; } .extra a { font-size: 16px; font-weight: 500; } .extra .soft { font-weight: 400; }
+.extra { gap: 28px; } .extra a { font-size: 16px; font-weight: 500; } .extra .soft { font-weight: 400; } .icon { min-width: 44px; justify-content: center; } .icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .extra > .icon + .icon { margin-left: -20px; }
 
 /* page */
 main { padding-block: 36px 80px; outline: none; }

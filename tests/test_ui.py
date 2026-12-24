@@ -117,7 +117,7 @@ def test_every_screen_in_portuguese_and_small(site, page):
     page.get_by_label("Language", exact=True).select_option("pt")
     page.get_by_role("heading", name="Ajustes").wait_for()
     for route, title in {"new": "Nova coleta", "jobs": "Andamento", "files": "Todos os arquivos", "read": "Ler", "graph": "Redes", "network": "Listas de seguidos", "label": "Rotular",
-                         "accounts": "Contas", "settings": "Ajustes", "help": "Dúvidas"}.items():
+                         "accounts": "Contas", "settings": "Ajustes", "help": "FAQ"}.items():
         page.goto(f"{site.url}/#/{route}")
         page.get_by_role("heading", name=title, exact=True).wait_for()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), route

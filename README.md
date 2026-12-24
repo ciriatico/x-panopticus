@@ -57,7 +57,7 @@ Search and filter everything you have, mark posts, write notes, copy a citation 
 
 ### Organize
 
-Every collection, and every file you import, is listed in **Files**. Put them in folders, move and rename them, and read, label or export a whole folder at once. The same screen shows where the data is and how much space it takes.
+Every collection, and every file you import, is listed in **Files** (the folder icon in the menu). Put them in folders, move and rename them, and read, label or export a whole folder at once. The same screen shows where the data is and how much space it takes.
 
 ### See networks
 
@@ -86,7 +86,7 @@ docker compose up -d --build
 
 Open <http://localhost:8787>, then:
 
-1. Click **Add an account**, at the top right, and add the X account that will do the collecting. **Help** shows, step by step, where to find the two codes it asks for.
+1. Click **Add an account**, at the top right, and add the X account that will do the collecting. The **FAQ** shows, step by step, where to find the two codes it asks for.
 2. In **Progress**, click **New collection** and describe what you want. Follow it on the same page.
 3. Open **Read**. When you want to code the material, go to **Label**.
 
